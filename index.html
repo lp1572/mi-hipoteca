@@ -873,6 +873,42 @@ function renderQuality(){
 /* ============ CSV UPLOAD ============ */
 const CSV_FIELDS = ['fechaPago','saldoAnterior','saldoNuevo','cuota','capital','interesGanado','interesAnticipado','interesRecuperado','tasa','primasSeguro','costoAlquilar'];
 
+// Cleans a number string regardless of format: "1234.56", "1,234.56",
+// "1.234,56" (CR/ES style), "1234,56", or plain "1234". Strips currency
+// symbols/spaces. Returns null if it can't be parsed as a number.
+function parseNumberLoose(raw){
+  if(raw===undefined || raw===null) return null;
+  let s = String(raw).trim().replace(/[₡$\s]/g,'');
+  if(s==="") return null;
+  const hasComma = s.includes(',');
+  const hasDot = s.includes('.');
+  if(hasComma && hasDot){
+    // whichever separator appears last is the decimal separator
+    if(s.lastIndexOf(',') > s.lastIndexOf('.')){
+      s = s.replace(/\./g,'').replace(',', '.'); // 1.234,56 -> 1234.56
+    } else {
+      s = s.replace(/,/g,''); // 1,234.56 -> 1234.56
+    }
+  } else if(hasComma){
+    // only commas: could be thousands (1,234) or decimal (1234,56)
+    const parts = s.split(',');
+    if(parts.length === 2 && parts[1].length <= 2){
+      s = parts[0] + '.' + parts[1]; // decimal comma
+    } else {
+      s = s.replace(/,/g,''); // thousands separator
+    }
+  } else if(hasDot){
+    // only dots: could be thousands (1.234) or decimal (1234.56)
+    const parts = s.split('.');
+    if(parts.length > 2 || (parts.length === 2 && parts[1].length === 3)){
+      s = s.replace(/\./g,''); // 1.234.567 or 1.234 (thousands-style)
+    }
+    // else leave as-is: normal decimal like 1234.56
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
 function parseCsv(text){
   const lines = text.split(/\r?\n/).filter(l=>l.trim()!=="");
   if(lines.length < 2) return [];
@@ -888,7 +924,7 @@ function parseCsv(text){
 }
 
 function csvRowToEntry(row){
-  const num = (k)=> (row[k]!==undefined && row[k]!=="") ? parseFloat(row[k]) : null;
+  const num = (k)=> parseNumberLoose(row[k]);
   const fechaPago = row.fechaPago || row.fecha || "";
   const entry = {
     date: fechaPago,
@@ -910,31 +946,63 @@ function csvRowToEntry(row){
   return entry;
 }
 
+// Flags entries whose cuota/capital/saldoNuevo are wildly out of scale
+// (>15x the median of already-known entries) — likely a missing decimal
+// point or thousands-separator error. Returns an array of warning strings.
+function detectScaleOutliers(newEntries, existingEntries){
+  const fields = ['cuota','capital','saldoNuevo'];
+  const warnings = [];
+  fields.forEach(f=>{
+    const reference = existingEntries.map(e=>e[f]).filter(v=>v!=null && v>0).sort((a,b)=>a-b);
+    if(reference.length < 3) return; // not enough history to judge
+    const median = reference[Math.floor(reference.length/2)];
+    newEntries.forEach(e=>{
+      const v = e[f];
+      if(v!=null && median>0 && (v > median*15 || (v>0 && v < median/15))){
+        warnings.push(`${monthLabel(e.date)}: "${f}" = ${crc(v)} parece fuera de escala (típico ≈ ${crc(median)}). Revise si falta o sobra un decimal.`);
+      }
+    });
+  });
+  return warnings;
+}
+
 document.getElementById('csv-input').addEventListener('change', async (ev)=>{
   const file = ev.target.files[0];
   const statusEl = document.getElementById('form-status');
   if(!file) return;
   const reader = new FileReader();
   reader.onload = async ()=>{
+    let warnings = [];
     try{
       const rows = parseCsv(reader.result);
+      const existingBefore = entries.slice();
       let added = 0, replaced = 0, skipped = 0;
+      const newEntries = [];
       for(const row of rows){
         if(!row.fechaPago && !row.fecha){ skipped++; continue; }
         const entry = csvRowToEntry(row);
         const existed = entries.some(e=>e.date === entry.date);
         entries = entries.filter(e=>e.date !== entry.date);
         entries.push(entry);
+        newEntries.push(entry);
         await persistEntry(entry);
         if(existed) replaced++; else added++;
       }
       sortEntries();
       renderAll();
-      statusEl.textContent = `CSV procesado: ${added} agregados, ${replaced} reemplazados` + (skipped ? `, ${skipped} sin fecha omitidos` : '') + '.';
+      warnings = detectScaleOutliers(newEntries, existingBefore);
+      let msg = `CSV procesado: ${added} agregados, ${replaced} reemplazados` + (skipped ? `, ${skipped} sin fecha omitidos` : '') + '.';
+      if(warnings.length){
+        msg += ' ⚠️ Posibles errores de escala: ' + warnings.join(' | ');
+        statusEl.style.color = 'var(--brick)';
+      } else {
+        statusEl.style.color = '';
+      }
+      statusEl.textContent = msg;
     }catch(e){
       statusEl.textContent = 'Archivo CSV inválido.';
     }
-    setTimeout(()=> statusEl.textContent = '', 5000);
+    setTimeout(()=> { statusEl.textContent = ''; statusEl.style.color=''; }, warnings.length ? 15000 : 5000);
     ev.target.value = '';
   };
   reader.readAsText(file);
