@@ -417,7 +417,7 @@
     <p class="lede">Agregue aquí los datos de su estado de cuenta después de cada pago.</p>
 
     <div class="card" style="margin-bottom:18px;">
-      <p class="lede" style="margin-top:0;">Suba un CSV con las columnas: <code>fechaPago, saldoAnterior, saldoNuevo, cuota, capital, interesGanado, interesAnticipado, interesRecuperado, tasa, primasSeguro, costoAlquilar</code>. Los meses ya existentes (misma fecha) se reemplazan; los demás se agregan.</p>
+      <p class="lede" style="margin-top:0;">Suba el CSV mensual del estado de cuenta del banco tal cual (columnas como Fecha, Saldo Anterior, Saldo nuevo, Cuota, Capital Vigente, Tasa Vigente, etc. se reconocen automáticamente), o use el formato de la plantilla. Los meses ya existentes (misma fecha) se reemplazan; los demás se agregan.</p>
       <div class="form-actions" style="flex-wrap:wrap;">
         <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
           Subir CSV<input type="file" id="csv-input" accept=".csv,text/csv" style="display:none;">
@@ -427,6 +427,7 @@
         <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
           Importar datos (JSON, respaldo)<input type="file" id="import-input" accept="application/json" style="display:none;">
         </label>
+        <button type="button" id="delete-all-btn" style="border:1px solid var(--brick);border-radius:8px;padding:0 14px;height:38px;background:transparent;color:var(--brick);cursor:pointer;font-size:13px;">Borrar todos los datos</button>
         <span class="status-line" id="form-status"></span>
       </div>
     </div>
@@ -558,6 +559,11 @@ function forwardFillRent(list){
 /* ============ RENDER: KPIs ============ */
 function renderKPIs(){
   sortEntries();
+  const grid = document.getElementById('kpi-grid');
+  if(entries.length===0){
+    grid.innerHTML = `<div class="kpi"><div class="label">Sin datos</div><div class="value">—</div><div class="foot">suba un CSV o importe un respaldo para empezar</div></div>`;
+    return;
+  }
   const first = entries[0], last = entries[entries.length-1];
   const original = first.saldoAnterior;
   const current = last.saldoNuevo;
@@ -566,7 +572,6 @@ function renderKPIs(){
   const totalInt = entries.reduce((s,e)=> s + (totalInterest(e)||0), 0);
   const monthsElapsed = entries.length;
 
-  const grid = document.getElementById('kpi-grid');
   grid.innerHTML = `
     <div class="kpi"><div class="label">Total de pagos realizados</div><div class="value">${monthsElapsed}</div><div class="foot">meses registrados</div></div>
     <div class="kpi"><div class="label">Saldo actual</div><div class="value">${crc(current)}</div><div class="foot">de ${crc(original)} original</div></div>
@@ -667,10 +672,15 @@ function renderRentOverrideList(){
 }
 
 function renderRentKpisOnly(){
+  const rentKpis = document.getElementById('rent-kpis');
+  if(entries.length===0){
+    rentKpis.innerHTML = `<div class="kpi"><div class="label">Sin datos</div><div class="value">—</div><div class="foot">suba un CSV o importe un respaldo para empezar</div></div>`;
+    document.getElementById('rent-note').textContent = '';
+    return;
+  }
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const lastKnownRent = [...rentSeries].reverse().find(v=>v!=null);
   const totalRentAvoided = rentSeries.reduce((s,v)=> s + (v||0), 0);
-  const rentKpis = document.getElementById('rent-kpis');
   const cashSavings = savingsSeries[savingsSeries.length-1];
   const breakEvenIdx = savingsSeries.findIndex(v=>v>0);
   const first = entries[0], last = entries[entries.length-1];
@@ -699,6 +709,15 @@ function renderCharts(){
     return;
   }
   const labels = entries.map(e=>monthLabel(e.date));
+
+  if(entries.length===0){
+    [chartTasa,chartCapInt,chartCapIntAnual,chartAhorro].forEach(c=>{ if(c) c.destroy(); });
+    chartTasa = chartCapInt = chartCapIntAnual = chartAhorro = null;
+    const capIntAnualTbody = document.getElementById('cap-int-anual-tbody');
+    if(capIntAnualTbody) capIntAnualTbody.innerHTML = '';
+    renderRentKpisOnly();
+    return;
+  }
 
   if(chartTasa) chartTasa.destroy();
   chartTasa = new Chart(document.getElementById('chartTasa'), {
@@ -874,8 +893,8 @@ function renderQuality(){
 const CSV_FIELDS = ['fechaPago','saldoAnterior','saldoNuevo','cuota','capital','interesGanado','interesAnticipado','interesRecuperado','tasa','primasSeguro','costoAlquilar'];
 
 // Cleans a number string regardless of format: "1234.56", "1,234.56",
-// "1.234,56" (CR/ES style), "1234,56", or plain "1234". Strips currency
-// symbols/spaces. Returns null if it can't be parsed as a number.
+// "1.234,56" (CR/ES style), "1234,56", "$ 1,234.56", or plain "1234".
+// Strips currency symbols/spaces. Returns null if it can't be parsed.
 function parseNumberLoose(raw){
   if(raw===undefined || raw===null) return null;
   let s = String(raw).trim().replace(/[₡$\s]/g,'');
@@ -883,14 +902,12 @@ function parseNumberLoose(raw){
   const hasComma = s.includes(',');
   const hasDot = s.includes('.');
   if(hasComma && hasDot){
-    // whichever separator appears last is the decimal separator
     if(s.lastIndexOf(',') > s.lastIndexOf('.')){
       s = s.replace(/\./g,'').replace(',', '.'); // 1.234,56 -> 1234.56
     } else {
       s = s.replace(/,/g,''); // 1,234.56 -> 1234.56
     }
   } else if(hasComma){
-    // only commas: could be thousands (1,234) or decimal (1234,56)
     const parts = s.split(',');
     if(parts.length === 2 && parts[1].length <= 2){
       s = parts[0] + '.' + parts[1]; // decimal comma
@@ -898,26 +915,125 @@ function parseNumberLoose(raw){
       s = s.replace(/,/g,''); // thousands separator
     }
   } else if(hasDot){
-    // only dots: could be thousands (1.234) or decimal (1234.56)
     const parts = s.split('.');
     if(parts.length > 2 || (parts.length === 2 && parts[1].length === 3)){
-      s = s.replace(/\./g,''); // 1.234.567 or 1.234 (thousands-style)
+      s = s.replace(/\./g,'');
     }
-    // else leave as-is: normal decimal like 1234.56
   }
   const n = parseFloat(s);
   return isNaN(n) ? null : n;
 }
 
+// Normalizes a header or month name for matching: lowercase, strip accents,
+// strip non-letters.
+function normKey(s){
+  return String(s||'').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-z]/g,'');
+}
+
+// Maps many known header variants (English/Spanish, with or without accents,
+// spacing, punctuation) to our internal field names.
+const HEADER_ALIASES = {
+  fechapago: 'fechaPago', fecha: 'fechaPago', anomes: 'fechaPago',
+  saldoanterior: 'saldoAnterior',
+  saldonuevo: 'saldoNuevo', saldoactual: 'saldoNuevo',
+  cuota: 'cuota',
+  capital: 'capital', capitalvigente: 'capital',
+  interesganado: 'interesGanado',
+  interescobradoxanticipado: 'interesAnticipado', interescobradoporanticipado: 'interesAnticipado',
+  interesrecupincierta: 'interesRecuperado', interesrecuperado: 'interesRecuperado',
+  primasseguro: 'primasSeguro', primasseguorfinanciado: 'primasSeguro', primasseguorfinanciada: 'primasSeguro', primasseguofinanciado: 'primasSeguro',
+  tasavigente: 'tasa', tasa: 'tasa',
+  costoalquilar: 'costoAlquilar', costoalquilarequivalente: 'costoAlquilar'
+};
+
+const MONTH_NAMES = {
+  ene:1, enero:1, jan:1, january:1,
+  feb:2, febrero:2, february:2,
+  mar:3, marzo:3, march:3,
+  abr:4, abril:4, apr:4, april:4,
+  may:5, mayo:5,
+  jun:6, junio:6, june:6,
+  jul:7, julio:7, july:7,
+  ago:8, agosto:8, aug:8, august:8,
+  sep:9, sept:9, septiembre:9, september:9,
+  oct:10, octubre:10, october:10,
+  nov:11, noviembre:11, november:11,
+  dic:12, diciembre:12, dec:12, december:12
+};
+
+// Parses many date formats into "YYYY-MM-DD" (day defaults to 01 when only
+// month/year are known): ISO "2026-04-01", "21-Apr", "abril 25", "Dec 25",
+// "mar 26", "20-may", etc.
+function parseDateLoose(raw){
+  if(!raw) return null;
+  const s = String(raw).trim();
+  // Already ISO
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m = s.match(/^(\d{4})-(\d{1,2})$/);
+  if(m) return `${m[1]}-${m[2].padStart(2,'0')}-01`;
+  // "21-Apr" / "20-may" (YY-monthname)
+  m = s.match(/^(\d{2})[-\/\s]+([a-zA-Záéíóúñ]+)$/i);
+  if(m){
+    const mon = MONTH_NAMES[normKey(m[2])];
+    if(mon) return `20${m[1]}-${String(mon).padStart(2,'0')}-01`;
+  }
+  // "abril 25" / "Dec 25" / "mar 26" (monthname YY)
+  m = s.match(/^([a-zA-Záéíóúñ]+)[-\/\s]+(\d{2,4})$/i);
+  if(m){
+    const mon = MONTH_NAMES[normKey(m[1])];
+    if(mon){
+      const yr = m[2].length===4 ? m[2] : `20${m[2]}`;
+      return `${yr}-${String(mon).padStart(2,'0')}-01`;
+    }
+  }
+  // "DD/MM/YYYY" or "MM/DD/YYYY" — assume DD/MM/YYYY (CR convention)
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if(m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  return null;
+}
+
+// Quote-aware CSV line tokenizer — handles fields like "$ 57,900,000.00"
+// that contain commas inside quotes.
+function tokenizeCsvLine(line){
+  const cells = [];
+  let cur = '', inQuotes = false;
+  for(let i=0;i<line.length;i++){
+    const c = line[i];
+    if(inQuotes){
+      if(c === '"'){
+        if(line[i+1] === '"'){ cur += '"'; i++; }
+        else inQuotes = false;
+      } else cur += c;
+    } else {
+      if(c === '"') inQuotes = true;
+      else if(c === ','){ cells.push(cur); cur = ''; }
+      else cur += c;
+    }
+  }
+  cells.push(cur);
+  return cells.map(c=>c.trim());
+}
+
 function parseCsv(text){
   const lines = text.split(/\r?\n/).filter(l=>l.trim()!=="");
   if(lines.length < 2) return [];
-  const header = lines[0].split(',').map(h=>h.trim());
+  const rawHeader = tokenizeCsvLine(lines[0]);
+  const header = rawHeader.map(h=> HEADER_ALIASES[normKey(h)] || h);
   const rows = [];
   for(let i=1;i<lines.length;i++){
-    const cells = lines[i].split(',').map(c=>c.trim());
+    const cells = tokenizeCsvLine(lines[i]);
     const row = {};
-    header.forEach((h,idx)=> row[h] = cells[idx] !== undefined ? cells[idx] : "");
+    header.forEach((h,idx)=>{
+      const val = cells[idx] !== undefined ? cells[idx] : "";
+      // Don't let a later empty duplicate-named column (e.g. a separate
+      // "Saldo Actual" column also mapped to saldoNuevo) clobber a value
+      // already captured from an earlier column with the same mapped name.
+      if(row[h] !== undefined && row[h] !== "" && val === "") return;
+      row[h] = val;
+    });
     rows.push(row);
   }
   return rows;
@@ -925,10 +1041,11 @@ function parseCsv(text){
 
 function csvRowToEntry(row){
   const num = (k)=> parseNumberLoose(row[k]);
-  const fechaPago = row.fechaPago || row.fecha || "";
+  const fechaRaw = row.fechaPago || row.fecha || "";
+  const fechaPago = parseDateLoose(fechaRaw);
   const entry = {
     date: fechaPago,
-    fechaRaw: fechaPago,
+    fechaRaw: fechaRaw,
     fechaPago: fechaPago,
     saldoAnterior: num('saldoAnterior'),
     saldoNuevo: num('saldoNuevo'),
@@ -981,6 +1098,7 @@ document.getElementById('csv-input').addEventListener('change', async (ev)=>{
       for(const row of rows){
         if(!row.fechaPago && !row.fecha){ skipped++; continue; }
         const entry = csvRowToEntry(row);
+        if(!entry.date){ skipped++; continue; } // date format not recognized
         const existed = entries.some(e=>e.date === entry.date);
         entries = entries.filter(e=>e.date !== entry.date);
         entries.push(entry);
@@ -1047,6 +1165,15 @@ document.getElementById('import-input').addEventListener('change', (ev)=>{
     }
   };
   reader.readAsText(file);
+});
+
+document.getElementById('delete-all-btn').addEventListener('click', ()=>{
+  if(!confirm('¿Borrar TODOS los datos guardados? Esta acción no se puede deshacer. Considere exportar un respaldo primero.')) return;
+  if(!confirm('Confirmación final: se eliminarán los ' + entries.length + ' meses registrados en este navegador. ¿Continuar?')) return;
+  entries = [];
+  saveLocal();
+  renderAll();
+  document.getElementById('form-status').textContent = 'Todos los datos fueron borrados.';
 });
 
 document.getElementById('rent-override-form').addEventListener('submit', (ev)=>{
