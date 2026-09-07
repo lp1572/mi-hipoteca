@@ -139,6 +139,15 @@
   section .lede{
     font-size:13px;color:var(--ink-soft);margin:10px 0 18px;max-width:60ch;
   }
+  section h3{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:16px;
+    margin:0 0 4px;
+    letter-spacing:-0.005em;
+    color:var(--ink);
+  }
+  section h3 + .lede{ margin:4px 0 12px; }
 
   /* cards */
   .card{
@@ -150,7 +159,7 @@
   }
   .grid{
     display:grid;
-    grid-template-columns:repeat(auto-fit, minmax(150px,1fr));
+    grid-template-columns:repeat(auto-fit, minmax(180px,1fr));
     gap:10px;
   }
   .kpi{
@@ -161,6 +170,9 @@
     padding:14px 16px;
     box-shadow:0 1px 2px rgba(60,45,10,0.04);
     transition:transform .12s ease, box-shadow .12s ease;
+    box-sizing:border-box;
+    min-width:0;
+    overflow:hidden;
   }
   .kpi:hover{transform:translateY(-1px); box-shadow:0 4px 10px -4px rgba(60,45,10,0.25);}
   .kpi .label{
@@ -169,9 +181,14 @@
   }
   .kpi .value{
     font-family:var(--font-mono);
-    font-size:21px;font-weight:500;color:var(--ink);
+    font-size:clamp(14px, 3.2cqw, 21px);
+    font-weight:500;color:var(--ink);
     font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+    word-break:break-word;
+    line-height:1.2;
   }
+  .kpi{container-type:inline-size;}
   .kpi .value.teal{color:var(--teal);}
   .kpi .value.brick{color:var(--brick);}
   .kpi .foot{font-size:11px;color:var(--ink-faint);margin-top:4px;}
@@ -316,14 +333,52 @@
     <h2>Capital vs interés</h2>
     <p class="lede">Cómo se distribuye cada cuota entre abono a capital e interés pagado.</p>
     <div class="card"><div class="chart-box tall"><canvas id="chartCapInt" role="img" aria-label="Capital versus interés pagado por mes"></canvas></div></div>
+
+    <h3 style="margin-top:20px;">Vista anual</h3>
+    <p class="lede">Total de capital abonado e interés pagado por año.</p>
+    <div class="card"><div class="chart-box tall"><canvas id="chartCapIntAnual" role="img" aria-label="Capital versus interés pagado por año"></canvas></div></div>
+    <div class="card" style="margin-top:12px;">
+      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">Cifras exactas por año, y qué porcentaje de lo pagado fue a capital. Si ese porcentaje baja con el tiempo, es porque la tasa subió y una porción mayor de la misma cuota se va en interés — no es un error del gráfico.</div>
+      <div class="table-scroll">
+        <table id="cap-int-anual-table">
+          <thead>
+            <tr><th>Año</th><th>Capital abonado</th><th>Interés pagado</th><th>Total pagado</th><th>% a capital</th></tr>
+          </thead>
+          <tbody id="cap-int-anual-tbody"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <section id="alquiler">
     <h2>Alquiler vs compra</h2>
     <p class="lede">Comparación de costo real: alquiler evitado contra el interés efectivamente pagado. El capital abonado no se cuenta como costo — se muestra aparte como patrimonio construido.</p>
+
+    <div class="card" style="margin-bottom:14px;background:#FBF7EC;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:10px;">Cómo leer esta sección</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;font-size:12.5px;color:var(--ink-soft);line-height:1.5;">
+        <div>
+          <div style="font-weight:600;color:var(--ink);margin-bottom:3px;">1. Cada cuota se divide en dos</div>
+          De lo que paga cada mes, una parte es <strong>interés</strong> (se lo queda el banco, no vuelve) y otra es <strong>abono a capital</strong> (baja su deuda — es dinero que sigue siendo suyo, como patrimonio).
+        </div>
+        <div>
+          <div style="font-weight:600;color:var(--brick);margin-bottom:3px;">2. Costo en efectivo</div>
+          Compara solo el <strong>interés pagado</strong> contra el <strong>alquiler que se habría pagado</strong> si no hubiera comprado. Si el interés es menor que ese alquiler evitado, comprar le sale más barato en efectivo puro.
+        </div>
+        <div>
+          <div style="font-weight:600;color:var(--teal);margin-bottom:3px;">3. Patrimonio construido</div>
+          Es todo el capital que ha abonado hasta hoy. No es un gasto — es valor acumulado, como si lo hubiera estado ahorrando en lugar de gastando.
+        </div>
+        <div>
+          <div style="font-weight:600;color:var(--ink);margin-bottom:3px;">4. Posición total</div>
+          Suma los dos puntos anteriores: costo en efectivo + patrimonio construido. Es la respuesta completa a "¿me convino comprar en vez de alquilar?".
+        </div>
+      </div>
+    </div>
+
     <div class="grid" id="rent-kpis" style="margin-bottom:14px;"></div>
     <div class="card">
-      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> es solo el efectivo (interés pagado vs. alquiler evitado). La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido — esa es su posición real. Por encima de la línea gris = mejor que alquilar; por debajo = peor.</div>
+      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> muestra solo el efectivo: interés pagado menos alquiler evitado, mes a mes acumulado. La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido (el capital abonado) — esa línea verde es su posición real y completa. Cuando una línea está por encima de la línea gris en cero, comprar le salió mejor que alquilar en esa medida; por debajo, le salió peor.</div>
       <div class="chart-box tall"><canvas id="chartAhorro" role="img" aria-label="Ahorro acumulado de comprar versus alquilar"></canvas></div>
     </div>
     <div class="config-note" id="rent-note"></div>
@@ -513,7 +568,6 @@ function renderKPIs(){
 
   const grid = document.getElementById('kpi-grid');
   grid.innerHTML = `
-    <div class="kpi"><div class="label">Primer pago</div><div class="value">${monthLabel(first.date)}</div><div class="foot">inicio del historial</div></div>
     <div class="kpi"><div class="label">Total de pagos realizados</div><div class="value">${monthsElapsed}</div><div class="foot">meses registrados</div></div>
     <div class="kpi"><div class="label">Saldo actual</div><div class="value">${crc(current)}</div><div class="foot">de ${crc(original)} original</div></div>
     <div class="kpi"><div class="label">% del préstamo pagado</div><div class="value teal">${paidOffPct.toFixed(1)}%</div><div class="foot">${monthsElapsed} pagos registrados</div></div>
@@ -623,21 +677,21 @@ function renderRentKpisOnly(){
   const equity = first.saldoAnterior - last.saldoNuevo;
   const netPosition = cashSavings + equity;
   rentKpis.innerHTML = `
-    <div class="kpi"><div class="label">Total ahorrado por no alquilar</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">suma del alquiler evitado, bruto</div></div>
-    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado para la comparación</div></div>
-    <div class="kpi"><div class="label">Ahorro en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">interés pagado vs. alquiler evitado</div></div>
-    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado, no es un costo</div></div>
-    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">efectivo + patrimonio</div></div>
-    <div class="kpi"><div class="label">Punto de equilibrio (caja)</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div></div>
+    <div class="kpi"><div class="label">Alquiler evitado (total)</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">lo que habría pagado en alquiler todos estos meses</div></div>
+    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado hoy para comparar</div></div>
+    <div class="kpi"><div class="label">Costo en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">${cashSavings>=0 ? 'a favor: interés pagado fue menor que el alquiler evitado' : 'en contra: el interés pagado superó el alquiler evitado'}</div></div>
+    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado — es suyo, no un gasto</div></div>
+    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">costo en efectivo + patrimonio construido</div></div>
+    <div class="kpi"><div class="label">Mes en que comprar empezó a convenir</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div><div class="foot">medido solo en efectivo, sin contar patrimonio</div></div>
   `;
   document.getElementById('rent-note').textContent =
-    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"ahorro en efectivo\" resta el interés pagado de esa cifra; \"posición total\" además suma el patrimonio construido.";
+    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice.";
 }
 
-let chartTasa, chartCapInt, chartAhorro;
+let chartTasa, chartCapInt, chartCapIntAnual, chartAhorro;
 function renderCharts(){
   if(typeof Chart === 'undefined'){
-    ['chartTasa','chartCapInt','chartAhorro'].forEach(id=>{
+    ['chartTasa','chartCapInt','chartCapIntAnual','chartAhorro'].forEach(id=>{
       const el = document.getElementById(id);
       if(el) el.parentElement.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);padding:20px 0;">No se pudo cargar la librería de gráficos en esta vista previa. Abra el archivo directamente en un navegador para ver los gráficos.</div>';
     });
@@ -681,6 +735,45 @@ function renderCharts(){
       }
     }
   });
+
+  // Yearly aggregation for capital vs interés
+  const yearMap = {};
+  entries.forEach(e=>{
+    const year = e.date ? e.date.slice(0,4) : 'N/D';
+    if(!yearMap[year]) yearMap[year] = { capital:0, interes:0 };
+    if(e.capital!=null) yearMap[year].capital += e.capital;
+    const interes = totalInterest(e);
+    if(interes!=null) yearMap[year].interes += interes;
+  });
+  const years = Object.keys(yearMap).sort();
+  const yearlyCapital = years.map(y=> +yearMap[y].capital.toFixed(2));
+  const yearlyInteres = years.map(y=> +yearMap[y].interes.toFixed(2));
+
+  if(chartCapIntAnual) chartCapIntAnual.destroy();
+  chartCapIntAnual = new Chart(document.getElementById('chartCapIntAnual'), {
+    type:'bar',
+    data:{ labels: years, datasets:[
+      { label:'Capital', data: yearlyCapital, backgroundColor:'#1F5F52', stack:'s' },
+      { label:'Interés', data: yearlyInteres, backgroundColor:'#96402B', stack:'s' }
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}}}},
+      scales:{
+        y:{ ticks:{ callback:v=>'₡'+(v/1000).toFixed(0)+'k' }, grid:{color:'#e1ded2'} },
+        x:{ stacked:true, grid:{display:false} },
+      }
+    }
+  });
+
+  const capIntAnualTbody = document.getElementById('cap-int-anual-tbody');
+  if(capIntAnualTbody){
+    capIntAnualTbody.innerHTML = years.map((y,i)=>{
+      const cap = yearlyCapital[i], intr = yearlyInteres[i], total = cap + intr;
+      const pct = total > 0 ? ((cap/total)*100).toFixed(1) : '—';
+      return `<tr><td>${y}</td><td>${crc(cap)}</td><td>${crc(intr)}</td><td>${crc(total)}</td><td>${pct}${pct!=='—'?'%':''}</td></tr>`;
+    }).join('');
+  }
 
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const originalBalance = entries[0].saldoAnterior;
