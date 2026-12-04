@@ -317,10 +317,6 @@
     <p class="lede">Cómo se distribuye cada cuota entre abono a capital e interés pagado.</p>
     <div class="card"><div class="chart-box tall"><canvas id="chartCapInt" role="img" aria-label="Capital versus interés pagado por mes"></canvas></div></div>
 
-    <h3 style="font-family:var(--font-display);font-size:17px;font-weight:600;margin:26px 0 4px;">Interés por cada millón adeudado</h3>
-    <p class="lede" style="margin-top:0;">Cuántos colones de interés pagó cada mes por cada ₡1,000,000 de saldo. Quita el efecto de que el saldo baje, y muestra si la deuda se volvió más barata o más cara.</p>
-    <div class="grid" id="ipm-kpis" style="margin-bottom:14px;"></div>
-    <div class="card"><div class="chart-box"><canvas id="chartIPM" role="img" aria-label="Interés pagado por cada millón de saldo, por mes"></canvas></div></div>
   </section>
 
   <section id="alquiler">
@@ -670,36 +666,10 @@ function renderRentKpisOnly(){
     "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"ahorro en efectivo\" resta el interés pagado de esa cifra; \"posición total\" además suma el patrimonio construido.";
 }
 
-/* interés pagado por cada ₡1,000,000 de saldo anterior */
-function interestPerMillion(e){
-  const i = totalInterest(e);
-  if(i==null || !e.saldoAnterior) return null;
-  return +(i / (e.saldoAnterior/1e6)).toFixed(2);
-}
-function renderIPMKpis(){
-  const box = document.getElementById('ipm-kpis');
-  if(!box) return;
-  const vals = entries.map(interestPerMillion);
-  const valid = vals.map((v,i)=>({v,i})).filter(o=>o.v!=null);
-  if(valid.length===0){ box.innerHTML=''; return; }
-  const cur = valid[valid.length-1];
-  const first = valid[0];
-  const min = valid.reduce((a,b)=> b.v<a.v?b:a);
-  const max = valid.reduce((a,b)=> b.v>a.v?b:a);
-  const annual = (cur.v*12/1e4).toFixed(2);
-  const delta = cur.v - first.v;
-  box.innerHTML = `
-    <div class="kpi"><div class="label">Actual</div><div class="value">${crc(cur.v)}</div><div class="foot">por cada ₡1M · equivale a ${annual}% anual</div></div>
-    <div class="kpi"><div class="label">Al inicio (${monthLabel(entries[first.i].date)})</div><div class="value">${crc(first.v)}</div><div class="foot">${delta<=0?'bajó':'subió'} ${crc(Math.abs(delta))} desde entonces</div></div>
-    <div class="kpi"><div class="label">Más barato</div><div class="value teal">${crc(min.v)}</div><div class="foot">${monthLabel(entries[min.i].date)}</div></div>
-    <div class="kpi"><div class="label">Más caro</div><div class="value brick">${crc(max.v)}</div><div class="foot">${monthLabel(entries[max.i].date)}</div></div>
-  `;
-}
-
-let chartTasa, chartCapInt, chartAhorro, chartIPM;
+let chartTasa, chartCapInt, chartAhorro;
 function renderCharts(){
   if(typeof Chart === 'undefined'){
-    ['chartTasa','chartCapInt','chartIPM','chartAhorro'].forEach(id=>{
+    ['chartTasa','chartCapInt','chartAhorro'].forEach(id=>{
       const el = document.getElementById(id);
       if(el) el.parentElement.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);padding:20px 0;">No se pudo cargar la librería de gráficos en esta vista previa. Abra el archivo directamente en un navegador para ver los gráficos.</div>';
     });
@@ -740,28 +710,6 @@ function renderCharts(){
       scales:{
         y:{ ticks:{ callback:v=>'₡'+(v/1000).toFixed(0)+'k' }, grid:{color:'#e1ded2'} },
         x:{ stacked:true, grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} },
-      }
-    }
-  });
-
-  if(chartIPM) chartIPM.destroy();
-  chartIPM = new Chart(document.getElementById('chartIPM'), {
-    type:'line',
-    data:{ labels, datasets:[{
-      label:'Interés por cada ₡1M adeudado',
-      data: entries.map(interestPerMillion),
-      borderColor:'#9E3823', backgroundColor:'rgba(158,56,35,0.08)',
-      spanGaps:true, tension:0.15, pointRadius:2, borderWidth:2, fill:true
-    }]},
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{
-        legend:{display:false},
-        tooltip:{callbacks:{label:(ctx)=> crc(ctx.parsed.y) + ' por cada ₡1M'}}
-      },
-      scales:{
-        y:{ ticks:{ callback:v=>'₡'+Math.round(v).toLocaleString('es-CR') }, grid:{color:'#e1ded2'} },
-        x:{ grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} }
       }
     }
   });
@@ -961,7 +909,6 @@ function renderAll(){
   safe('kpis', renderKPIs);
   safe('ruler', renderRuler);
   safe('charts', renderCharts);
-  safe('ipmKpis', renderIPMKpis);
   safe('rentRefTable', renderRentRefTable);
   safe('table', renderTable);
   safe('quality', renderQuality);
