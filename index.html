@@ -139,15 +139,6 @@
   section .lede{
     font-size:13px;color:var(--ink-soft);margin:10px 0 18px;max-width:60ch;
   }
-  section h3{
-    font-family:var(--font-display);
-    font-weight:600;
-    font-size:16px;
-    margin:0 0 4px;
-    letter-spacing:-0.005em;
-    color:var(--ink);
-  }
-  section h3 + .lede{ margin:4px 0 12px; }
 
   /* cards */
   .card{
@@ -159,7 +150,7 @@
   }
   .grid{
     display:grid;
-    grid-template-columns:repeat(auto-fit, minmax(180px,1fr));
+    grid-template-columns:repeat(auto-fit, minmax(150px,1fr));
     gap:10px;
   }
   .kpi{
@@ -170,9 +161,6 @@
     padding:14px 16px;
     box-shadow:0 1px 2px rgba(60,45,10,0.04);
     transition:transform .12s ease, box-shadow .12s ease;
-    box-sizing:border-box;
-    min-width:0;
-    overflow:hidden;
   }
   .kpi:hover{transform:translateY(-1px); box-shadow:0 4px 10px -4px rgba(60,45,10,0.25);}
   .kpi .label{
@@ -181,14 +169,9 @@
   }
   .kpi .value{
     font-family:var(--font-mono);
-    font-size:clamp(14px, 3.2cqw, 21px);
-    font-weight:500;color:var(--ink);
+    font-size:21px;font-weight:500;color:var(--ink);
     font-variant-numeric:tabular-nums;
-    overflow-wrap:anywhere;
-    word-break:break-word;
-    line-height:1.2;
   }
-  .kpi{container-type:inline-size;}
   .kpi .value.teal{color:var(--teal);}
   .kpi .value.brick{color:var(--brick);}
   .kpi .foot{font-size:11px;color:var(--ink-faint);margin-top:4px;}
@@ -334,51 +317,18 @@
     <p class="lede">Cómo se distribuye cada cuota entre abono a capital e interés pagado.</p>
     <div class="card"><div class="chart-box tall"><canvas id="chartCapInt" role="img" aria-label="Capital versus interés pagado por mes"></canvas></div></div>
 
-    <h3 style="margin-top:20px;">Vista anual</h3>
-    <p class="lede">Total de capital abonado e interés pagado por año.</p>
-    <div class="card"><div class="chart-box tall"><canvas id="chartCapIntAnual" role="img" aria-label="Capital versus interés pagado por año"></canvas></div></div>
-    <div class="card" style="margin-top:12px;">
-      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">Cifras exactas por año, y qué porcentaje de lo pagado fue a capital. Si ese porcentaje baja con el tiempo, es porque la tasa subió y una porción mayor de la misma cuota se va en interés — no es un error del gráfico.</div>
-      <div class="table-scroll">
-        <table id="cap-int-anual-table">
-          <thead>
-            <tr><th>Año</th><th>Capital abonado</th><th>Interés pagado</th><th>Total pagado</th><th>% a capital</th></tr>
-          </thead>
-          <tbody id="cap-int-anual-tbody"></tbody>
-        </table>
-      </div>
-    </div>
+    <h3 style="font-family:var(--font-display);font-size:17px;font-weight:600;margin:26px 0 4px;">Interés por cada millón adeudado</h3>
+    <p class="lede" style="margin-top:0;">Cuántos colones de interés pagó cada mes por cada ₡1,000,000 de saldo. Quita el efecto de que el saldo baje, y muestra si la deuda se volvió más barata o más cara.</p>
+    <div class="grid" id="ipm-kpis" style="margin-bottom:14px;"></div>
+    <div class="card"><div class="chart-box"><canvas id="chartIPM" role="img" aria-label="Interés pagado por cada millón de saldo, por mes"></canvas></div></div>
   </section>
 
   <section id="alquiler">
     <h2>Alquiler vs compra</h2>
     <p class="lede">Comparación de costo real: alquiler evitado contra el interés efectivamente pagado. El capital abonado no se cuenta como costo — se muestra aparte como patrimonio construido.</p>
-
-    <div class="card" style="margin-bottom:14px;background:#FBF7EC;">
-      <div style="font-size:13px;font-weight:600;margin-bottom:10px;">Cómo leer esta sección</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;font-size:12.5px;color:var(--ink-soft);line-height:1.5;">
-        <div>
-          <div style="font-weight:600;color:var(--ink);margin-bottom:3px;">1. Cada cuota se divide en dos</div>
-          De lo que paga cada mes, una parte es <strong>interés</strong> (se lo queda el banco, no vuelve) y otra es <strong>abono a capital</strong> (baja su deuda — es dinero que sigue siendo suyo, como patrimonio).
-        </div>
-        <div>
-          <div style="font-weight:600;color:var(--brick);margin-bottom:3px;">2. Costo en efectivo</div>
-          Compara solo el <strong>interés pagado</strong> contra el <strong>alquiler que se habría pagado</strong> si no hubiera comprado. Si el interés es menor que ese alquiler evitado, comprar le sale más barato en efectivo puro.
-        </div>
-        <div>
-          <div style="font-weight:600;color:var(--teal);margin-bottom:3px;">3. Patrimonio construido</div>
-          Es todo el capital que ha abonado hasta hoy. No es un gasto — es valor acumulado, como si lo hubiera estado ahorrando en lugar de gastando.
-        </div>
-        <div>
-          <div style="font-weight:600;color:var(--ink);margin-bottom:3px;">4. Posición total</div>
-          Suma los dos puntos anteriores: costo en efectivo + patrimonio construido. Es la respuesta completa a "¿me convino comprar en vez de alquilar?".
-        </div>
-      </div>
-    </div>
-
     <div class="grid" id="rent-kpis" style="margin-bottom:14px;"></div>
     <div class="card">
-      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> muestra solo el efectivo: interés pagado menos alquiler evitado, mes a mes acumulado. La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido (el capital abonado) — esa línea verde es su posición real y completa. Cuando una línea está por encima de la línea gris en cero, comprar le salió mejor que alquilar en esa medida; por debajo, le salió peor.</div>
+      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> es solo el efectivo (interés pagado vs. alquiler evitado). La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido — esa es su posición real. Por encima de la línea gris = mejor que alquilar; por debajo = peor.</div>
       <div class="chart-box tall"><canvas id="chartAhorro" role="img" aria-label="Ahorro acumulado de comprar versus alquilar"></canvas></div>
     </div>
     <div class="config-note" id="rent-note"></div>
@@ -417,19 +367,49 @@
     <p class="lede">Agregue aquí los datos de su estado de cuenta después de cada pago.</p>
 
     <div class="card" style="margin-bottom:18px;">
-      <p class="lede" style="margin-top:0;">Suba el CSV mensual del estado de cuenta del banco tal cual (columnas como Fecha, Saldo Anterior, Saldo nuevo, Cuota, Capital Vigente, Tasa Vigente, etc. se reconocen automáticamente), o use el formato de la plantilla. Los meses ya existentes (misma fecha) se reemplazan; los demás se agregan.</p>
-      <div class="form-actions" style="flex-wrap:wrap;">
-        <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
-          Subir CSV<input type="file" id="csv-input" accept=".csv,text/csv" style="display:none;">
+      <form class="entry" id="entry-form">
+        <label>Fecha de pago
+          <input type="date" name="fechaPago" required>
         </label>
-        <a href="#" id="csv-template-btn" class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;font-size:13px;text-decoration:none;">Descargar plantilla CSV</a>
-        <button type="button" class="ghost" id="export-btn">Exportar datos (JSON, respaldo)</button>
-        <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
-          Importar datos (JSON, respaldo)<input type="file" id="import-input" accept="application/json" style="display:none;">
+        <label>Saldo anterior
+          <input type="number" step="0.01" name="saldoAnterior" required>
         </label>
-        <button type="button" id="delete-all-btn" style="border:1px solid var(--brick);border-radius:8px;padding:0 14px;height:38px;background:transparent;color:var(--brick);cursor:pointer;font-size:13px;">Borrar todos los datos</button>
-        <span class="status-line" id="form-status"></span>
-      </div>
+        <label>Saldo nuevo
+          <input type="number" step="0.01" name="saldoNuevo" required>
+        </label>
+        <label>Cuota
+          <input type="number" step="0.01" name="cuota" required>
+        </label>
+        <label>Capital vigente
+          <input type="number" step="0.01" name="capital" required>
+        </label>
+        <label>Interés ganado
+          <input type="number" step="0.01" name="interesGanado">
+        </label>
+        <label>Interés cobrado por anticipado
+          <input type="number" step="0.01" name="interesAnticipado">
+        </label>
+        <label>Interés recuperado
+          <input type="number" step="0.01" name="interesRecuperado">
+        </label>
+        <label>Tasa vigente (%)
+          <input type="number" step="0.01" name="tasa">
+        </label>
+        <label>Prima seguro
+          <input type="number" step="0.01" name="primasSeguro">
+        </label>
+        <label>Costo alquilar equivalente
+          <input type="number" step="0.01" name="costoAlquilar">
+        </label>
+        <div class="form-actions" style="grid-column:1/-1;">
+          <button type="submit">Agregar mes</button>
+          <button type="button" class="ghost" id="export-btn">Exportar datos</button>
+          <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
+            Importar datos<input type="file" id="import-input" accept="application/json" style="display:none;">
+          </label>
+          <span class="status-line" id="form-status"></span>
+        </div>
+      </form>
     </div>
 
     <div class="table-scroll">
@@ -559,11 +539,6 @@ function forwardFillRent(list){
 /* ============ RENDER: KPIs ============ */
 function renderKPIs(){
   sortEntries();
-  const grid = document.getElementById('kpi-grid');
-  if(entries.length===0){
-    grid.innerHTML = `<div class="kpi"><div class="label">Sin datos</div><div class="value">—</div><div class="foot">suba un CSV o importe un respaldo para empezar</div></div>`;
-    return;
-  }
   const first = entries[0], last = entries[entries.length-1];
   const original = first.saldoAnterior;
   const current = last.saldoNuevo;
@@ -572,7 +547,9 @@ function renderKPIs(){
   const totalInt = entries.reduce((s,e)=> s + (totalInterest(e)||0), 0);
   const monthsElapsed = entries.length;
 
+  const grid = document.getElementById('kpi-grid');
   grid.innerHTML = `
+    <div class="kpi"><div class="label">Primer pago</div><div class="value">${monthLabel(first.date)}</div><div class="foot">inicio del historial</div></div>
     <div class="kpi"><div class="label">Total de pagos realizados</div><div class="value">${monthsElapsed}</div><div class="foot">meses registrados</div></div>
     <div class="kpi"><div class="label">Saldo actual</div><div class="value">${crc(current)}</div><div class="foot">de ${crc(original)} original</div></div>
     <div class="kpi"><div class="label">% del préstamo pagado</div><div class="value teal">${paidOffPct.toFixed(1)}%</div><div class="foot">${monthsElapsed} pagos registrados</div></div>
@@ -672,36 +649,57 @@ function renderRentOverrideList(){
 }
 
 function renderRentKpisOnly(){
-  const rentKpis = document.getElementById('rent-kpis');
-  if(entries.length===0){
-    rentKpis.innerHTML = `<div class="kpi"><div class="label">Sin datos</div><div class="value">—</div><div class="foot">suba un CSV o importe un respaldo para empezar</div></div>`;
-    document.getElementById('rent-note').textContent = '';
-    return;
-  }
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const lastKnownRent = [...rentSeries].reverse().find(v=>v!=null);
   const totalRentAvoided = rentSeries.reduce((s,v)=> s + (v||0), 0);
+  const rentKpis = document.getElementById('rent-kpis');
   const cashSavings = savingsSeries[savingsSeries.length-1];
   const breakEvenIdx = savingsSeries.findIndex(v=>v>0);
   const first = entries[0], last = entries[entries.length-1];
   const equity = first.saldoAnterior - last.saldoNuevo;
   const netPosition = cashSavings + equity;
   rentKpis.innerHTML = `
-    <div class="kpi"><div class="label">Alquiler evitado (total)</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">lo que habría pagado en alquiler todos estos meses</div></div>
-    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado hoy para comparar</div></div>
-    <div class="kpi"><div class="label">Costo en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">${cashSavings>=0 ? 'a favor: interés pagado fue menor que el alquiler evitado' : 'en contra: el interés pagado superó el alquiler evitado'}</div></div>
-    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado — es suyo, no un gasto</div></div>
-    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">costo en efectivo + patrimonio construido</div></div>
-    <div class="kpi"><div class="label">Mes en que comprar empezó a convenir</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div><div class="foot">medido solo en efectivo, sin contar patrimonio</div></div>
+    <div class="kpi"><div class="label">Total ahorrado por no alquilar</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">suma del alquiler evitado, bruto</div></div>
+    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado para la comparación</div></div>
+    <div class="kpi"><div class="label">Ahorro en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">interés pagado vs. alquiler evitado</div></div>
+    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado, no es un costo</div></div>
+    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">efectivo + patrimonio</div></div>
+    <div class="kpi"><div class="label">Punto de equilibrio (caja)</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div></div>
   `;
   document.getElementById('rent-note').textContent =
-    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice.";
+    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"ahorro en efectivo\" resta el interés pagado de esa cifra; \"posición total\" además suma el patrimonio construido.";
 }
 
-let chartTasa, chartCapInt, chartCapIntAnual, chartAhorro;
+/* interés pagado por cada ₡1,000,000 de saldo anterior */
+function interestPerMillion(e){
+  const i = totalInterest(e);
+  if(i==null || !e.saldoAnterior) return null;
+  return +(i / (e.saldoAnterior/1e6)).toFixed(2);
+}
+function renderIPMKpis(){
+  const box = document.getElementById('ipm-kpis');
+  if(!box) return;
+  const vals = entries.map(interestPerMillion);
+  const valid = vals.map((v,i)=>({v,i})).filter(o=>o.v!=null);
+  if(valid.length===0){ box.innerHTML=''; return; }
+  const cur = valid[valid.length-1];
+  const first = valid[0];
+  const min = valid.reduce((a,b)=> b.v<a.v?b:a);
+  const max = valid.reduce((a,b)=> b.v>a.v?b:a);
+  const annual = (cur.v*12/1e4).toFixed(2);
+  const delta = cur.v - first.v;
+  box.innerHTML = `
+    <div class="kpi"><div class="label">Actual</div><div class="value">${crc(cur.v)}</div><div class="foot">por cada ₡1M · equivale a ${annual}% anual</div></div>
+    <div class="kpi"><div class="label">Al inicio (${monthLabel(entries[first.i].date)})</div><div class="value">${crc(first.v)}</div><div class="foot">${delta<=0?'bajó':'subió'} ${crc(Math.abs(delta))} desde entonces</div></div>
+    <div class="kpi"><div class="label">Más barato</div><div class="value teal">${crc(min.v)}</div><div class="foot">${monthLabel(entries[min.i].date)}</div></div>
+    <div class="kpi"><div class="label">Más caro</div><div class="value brick">${crc(max.v)}</div><div class="foot">${monthLabel(entries[max.i].date)}</div></div>
+  `;
+}
+
+let chartTasa, chartCapInt, chartAhorro, chartIPM;
 function renderCharts(){
   if(typeof Chart === 'undefined'){
-    ['chartTasa','chartCapInt','chartCapIntAnual','chartAhorro'].forEach(id=>{
+    ['chartTasa','chartCapInt','chartIPM','chartAhorro'].forEach(id=>{
       const el = document.getElementById(id);
       if(el) el.parentElement.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);padding:20px 0;">No se pudo cargar la librería de gráficos en esta vista previa. Abra el archivo directamente en un navegador para ver los gráficos.</div>';
     });
@@ -709,15 +707,6 @@ function renderCharts(){
     return;
   }
   const labels = entries.map(e=>monthLabel(e.date));
-
-  if(entries.length===0){
-    [chartTasa,chartCapInt,chartCapIntAnual,chartAhorro].forEach(c=>{ if(c) c.destroy(); });
-    chartTasa = chartCapInt = chartCapIntAnual = chartAhorro = null;
-    const capIntAnualTbody = document.getElementById('cap-int-anual-tbody');
-    if(capIntAnualTbody) capIntAnualTbody.innerHTML = '';
-    renderRentKpisOnly();
-    return;
-  }
 
   if(chartTasa) chartTasa.destroy();
   chartTasa = new Chart(document.getElementById('chartTasa'), {
@@ -755,44 +744,27 @@ function renderCharts(){
     }
   });
 
-  // Yearly aggregation for capital vs interés
-  const yearMap = {};
-  entries.forEach(e=>{
-    const year = e.date ? e.date.slice(0,4) : 'N/D';
-    if(!yearMap[year]) yearMap[year] = { capital:0, interes:0 };
-    if(e.capital!=null) yearMap[year].capital += e.capital;
-    const interes = totalInterest(e);
-    if(interes!=null) yearMap[year].interes += interes;
-  });
-  const years = Object.keys(yearMap).sort();
-  const yearlyCapital = years.map(y=> +yearMap[y].capital.toFixed(2));
-  const yearlyInteres = years.map(y=> +yearMap[y].interes.toFixed(2));
-
-  if(chartCapIntAnual) chartCapIntAnual.destroy();
-  chartCapIntAnual = new Chart(document.getElementById('chartCapIntAnual'), {
-    type:'bar',
-    data:{ labels: years, datasets:[
-      { label:'Capital', data: yearlyCapital, backgroundColor:'#1F5F52', stack:'s' },
-      { label:'Interés', data: yearlyInteres, backgroundColor:'#96402B', stack:'s' }
-    ]},
+  if(chartIPM) chartIPM.destroy();
+  chartIPM = new Chart(document.getElementById('chartIPM'), {
+    type:'line',
+    data:{ labels, datasets:[{
+      label:'Interés por cada ₡1M adeudado',
+      data: entries.map(interestPerMillion),
+      borderColor:'#9E3823', backgroundColor:'rgba(158,56,35,0.08)',
+      spanGaps:true, tension:0.15, pointRadius:2, borderWidth:2, fill:true
+    }]},
     options:{
       responsive:true, maintainAspectRatio:false,
-      plugins:{legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}}}},
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:(ctx)=> crc(ctx.parsed.y) + ' por cada ₡1M'}}
+      },
       scales:{
-        y:{ ticks:{ callback:v=>'₡'+(v/1000).toFixed(0)+'k' }, grid:{color:'#e1ded2'} },
-        x:{ stacked:true, grid:{display:false} },
+        y:{ ticks:{ callback:v=>'₡'+Math.round(v).toLocaleString('es-CR') }, grid:{color:'#e1ded2'} },
+        x:{ grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} }
       }
     }
   });
-
-  const capIntAnualTbody = document.getElementById('cap-int-anual-tbody');
-  if(capIntAnualTbody){
-    capIntAnualTbody.innerHTML = years.map((y,i)=>{
-      const cap = yearlyCapital[i], intr = yearlyInteres[i], total = cap + intr;
-      const pct = total > 0 ? ((cap/total)*100).toFixed(1) : '—';
-      return `<tr><td>${y}</td><td>${crc(cap)}</td><td>${crc(intr)}</td><td>${crc(total)}</td><td>${pct}${pct!=='—'?'%':''}</td></tr>`;
-    }).join('');
-  }
 
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const originalBalance = entries[0].saldoAnterior;
@@ -889,163 +861,15 @@ function renderQuality(){
   }
 }
 
-/* ============ CSV UPLOAD ============ */
-const CSV_FIELDS = ['fechaPago','saldoAnterior','saldoNuevo','cuota','capital','interesGanado','interesAnticipado','interesRecuperado','tasa','primasSeguro','costoAlquilar'];
-
-// Cleans a number string regardless of format: "1234.56", "1,234.56",
-// "1.234,56" (CR/ES style), "1234,56", "$ 1,234.56", or plain "1234".
-// Strips currency symbols/spaces. Returns null if it can't be parsed.
-function parseNumberLoose(raw){
-  if(raw===undefined || raw===null) return null;
-  let s = String(raw).trim().replace(/[₡$\s]/g,'');
-  if(s==="") return null;
-  const hasComma = s.includes(',');
-  const hasDot = s.includes('.');
-  if(hasComma && hasDot){
-    if(s.lastIndexOf(',') > s.lastIndexOf('.')){
-      s = s.replace(/\./g,'').replace(',', '.'); // 1.234,56 -> 1234.56
-    } else {
-      s = s.replace(/,/g,''); // 1,234.56 -> 1234.56
-    }
-  } else if(hasComma){
-    const parts = s.split(',');
-    if(parts.length === 2 && parts[1].length <= 2){
-      s = parts[0] + '.' + parts[1]; // decimal comma
-    } else {
-      s = s.replace(/,/g,''); // thousands separator
-    }
-  } else if(hasDot){
-    const parts = s.split('.');
-    if(parts.length > 2 || (parts.length === 2 && parts[1].length === 3)){
-      s = s.replace(/\./g,'');
-    }
-  }
-  const n = parseFloat(s);
-  return isNaN(n) ? null : n;
-}
-
-// Normalizes a header or month name for matching: lowercase, strip accents,
-// strip non-letters.
-function normKey(s){
-  return String(s||'').toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-    .replace(/[^a-z]/g,'');
-}
-
-// Maps many known header variants (English/Spanish, with or without accents,
-// spacing, punctuation) to our internal field names.
-const HEADER_ALIASES = {
-  fechapago: 'fechaPago', fecha: 'fechaPago', anomes: 'fechaPago',
-  saldoanterior: 'saldoAnterior',
-  saldonuevo: 'saldoNuevo', saldoactual: 'saldoNuevo',
-  cuota: 'cuota',
-  capital: 'capital', capitalvigente: 'capital',
-  interesganado: 'interesGanado',
-  interescobradoxanticipado: 'interesAnticipado', interescobradoporanticipado: 'interesAnticipado',
-  interesrecupincierta: 'interesRecuperado', interesrecuperado: 'interesRecuperado',
-  primasseguro: 'primasSeguro', primasseguorfinanciado: 'primasSeguro', primasseguorfinanciada: 'primasSeguro', primasseguofinanciado: 'primasSeguro',
-  tasavigente: 'tasa', tasa: 'tasa',
-  costoalquilar: 'costoAlquilar', costoalquilarequivalente: 'costoAlquilar'
-};
-
-const MONTH_NAMES = {
-  ene:1, enero:1, jan:1, january:1,
-  feb:2, febrero:2, february:2,
-  mar:3, marzo:3, march:3,
-  abr:4, abril:4, apr:4, april:4,
-  may:5, mayo:5,
-  jun:6, junio:6, june:6,
-  jul:7, julio:7, july:7,
-  ago:8, agosto:8, aug:8, august:8,
-  sep:9, sept:9, septiembre:9, september:9,
-  oct:10, octubre:10, october:10,
-  nov:11, noviembre:11, november:11,
-  dic:12, diciembre:12, dec:12, december:12
-};
-
-// Parses many date formats into "YYYY-MM-DD" (day defaults to 01 when only
-// month/year are known): ISO "2026-04-01", "21-Apr", "abril 25", "Dec 25",
-// "mar 26", "20-may", etc.
-function parseDateLoose(raw){
-  if(!raw) return null;
-  const s = String(raw).trim();
-  // Already ISO
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if(m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-  m = s.match(/^(\d{4})-(\d{1,2})$/);
-  if(m) return `${m[1]}-${m[2].padStart(2,'0')}-01`;
-  // "21-Apr" / "20-may" (YY-monthname)
-  m = s.match(/^(\d{2})[-\/\s]+([a-zA-Záéíóúñ]+)$/i);
-  if(m){
-    const mon = MONTH_NAMES[normKey(m[2])];
-    if(mon) return `20${m[1]}-${String(mon).padStart(2,'0')}-01`;
-  }
-  // "abril 25" / "Dec 25" / "mar 26" (monthname YY)
-  m = s.match(/^([a-zA-Záéíóúñ]+)[-\/\s]+(\d{2,4})$/i);
-  if(m){
-    const mon = MONTH_NAMES[normKey(m[1])];
-    if(mon){
-      const yr = m[2].length===4 ? m[2] : `20${m[2]}`;
-      return `${yr}-${String(mon).padStart(2,'0')}-01`;
-    }
-  }
-  // "DD/MM/YYYY" or "MM/DD/YYYY" — assume DD/MM/YYYY (CR convention)
-  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if(m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-  return null;
-}
-
-// Quote-aware CSV line tokenizer — handles fields like "$ 57,900,000.00"
-// that contain commas inside quotes.
-function tokenizeCsvLine(line){
-  const cells = [];
-  let cur = '', inQuotes = false;
-  for(let i=0;i<line.length;i++){
-    const c = line[i];
-    if(inQuotes){
-      if(c === '"'){
-        if(line[i+1] === '"'){ cur += '"'; i++; }
-        else inQuotes = false;
-      } else cur += c;
-    } else {
-      if(c === '"') inQuotes = true;
-      else if(c === ','){ cells.push(cur); cur = ''; }
-      else cur += c;
-    }
-  }
-  cells.push(cur);
-  return cells.map(c=>c.trim());
-}
-
-function parseCsv(text){
-  const lines = text.split(/\r?\n/).filter(l=>l.trim()!=="");
-  if(lines.length < 2) return [];
-  const rawHeader = tokenizeCsvLine(lines[0]);
-  const header = rawHeader.map(h=> HEADER_ALIASES[normKey(h)] || h);
-  const rows = [];
-  for(let i=1;i<lines.length;i++){
-    const cells = tokenizeCsvLine(lines[i]);
-    const row = {};
-    header.forEach((h,idx)=>{
-      const val = cells[idx] !== undefined ? cells[idx] : "";
-      // Don't let a later empty duplicate-named column (e.g. a separate
-      // "Saldo Actual" column also mapped to saldoNuevo) clobber a value
-      // already captured from an earlier column with the same mapped name.
-      if(row[h] !== undefined && row[h] !== "" && val === "") return;
-      row[h] = val;
-    });
-    rows.push(row);
-  }
-  return rows;
-}
-
-function csvRowToEntry(row){
-  const num = (k)=> parseNumberLoose(row[k]);
-  const fechaRaw = row.fechaPago || row.fecha || "";
-  const fechaPago = parseDateLoose(fechaRaw);
+/* ============ FORM ============ */
+document.getElementById('entry-form').addEventListener('submit', async (ev)=>{
+  ev.preventDefault();
+  const fd = new FormData(ev.target);
+  const num = (k)=> fd.get(k)!=="" ? parseFloat(fd.get(k)) : null;
+  const fechaPago = fd.get('fechaPago');
   const entry = {
     date: fechaPago,
-    fechaRaw: fechaRaw,
+    fechaRaw: fechaPago,
     fechaPago: fechaPago,
     saldoAnterior: num('saldoAnterior'),
     saldoNuevo: num('saldoNuevo'),
@@ -1060,81 +884,14 @@ function csvRowToEntry(row){
     costoAlquilar: num('costoAlquilar')
   };
   entry.interesTotal = totalInterest(entry);
-  return entry;
-}
-
-// Flags entries whose cuota/capital/saldoNuevo are wildly out of scale
-// (>15x the median of already-known entries) — likely a missing decimal
-// point or thousands-separator error. Returns an array of warning strings.
-function detectScaleOutliers(newEntries, existingEntries){
-  const fields = ['cuota','capital','saldoNuevo'];
-  const warnings = [];
-  fields.forEach(f=>{
-    const reference = existingEntries.map(e=>e[f]).filter(v=>v!=null && v>0).sort((a,b)=>a-b);
-    if(reference.length < 3) return; // not enough history to judge
-    const median = reference[Math.floor(reference.length/2)];
-    newEntries.forEach(e=>{
-      const v = e[f];
-      if(v!=null && median>0 && (v > median*15 || (v>0 && v < median/15))){
-        warnings.push(`${monthLabel(e.date)}: "${f}" = ${crc(v)} parece fuera de escala (típico ≈ ${crc(median)}). Revise si falta o sobra un decimal.`);
-      }
-    });
-  });
-  return warnings;
-}
-
-document.getElementById('csv-input').addEventListener('change', async (ev)=>{
-  const file = ev.target.files[0];
-  const statusEl = document.getElementById('form-status');
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async ()=>{
-    let warnings = [];
-    try{
-      const rows = parseCsv(reader.result);
-      const existingBefore = entries.slice();
-      let added = 0, replaced = 0, skipped = 0;
-      const newEntries = [];
-      for(const row of rows){
-        if(!row.fechaPago && !row.fecha){ skipped++; continue; }
-        const entry = csvRowToEntry(row);
-        if(!entry.date){ skipped++; continue; } // date format not recognized
-        const existed = entries.some(e=>e.date === entry.date);
-        entries = entries.filter(e=>e.date !== entry.date);
-        entries.push(entry);
-        newEntries.push(entry);
-        await persistEntry(entry);
-        if(existed) replaced++; else added++;
-      }
-      sortEntries();
-      renderAll();
-      warnings = detectScaleOutliers(newEntries, existingBefore);
-      let msg = `CSV procesado: ${added} agregados, ${replaced} reemplazados` + (skipped ? `, ${skipped} sin fecha omitidos` : '') + '.';
-      if(warnings.length){
-        msg += ' ⚠️ Posibles errores de escala: ' + warnings.join(' | ');
-        statusEl.style.color = 'var(--brick)';
-      } else {
-        statusEl.style.color = '';
-      }
-      statusEl.textContent = msg;
-    }catch(e){
-      statusEl.textContent = 'Archivo CSV inválido.';
-    }
-    setTimeout(()=> { statusEl.textContent = ''; statusEl.style.color=''; }, warnings.length ? 15000 : 5000);
-    ev.target.value = '';
-  };
-  reader.readAsText(file);
-});
-
-document.getElementById('csv-template-btn').addEventListener('click', (ev)=>{
-  ev.preventDefault();
-  const csv = CSV_FIELDS.join(',') + '\n' + '2026-08-01,,,,,,,,,,\n';
-  const blob = new Blob([csv], {type:'text/csv'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'mi-hipoteca-plantilla.csv';
-  a.click();
-  URL.revokeObjectURL(url);
+  entries = entries.filter(e=>e.date !== entry.date);
+  entries.push(entry);
+  sortEntries();
+  await persistEntry(entry);
+  renderAll();
+  ev.target.reset();
+  document.getElementById('form-status').textContent = 'Mes agregado.';
+  setTimeout(()=> document.getElementById('form-status').textContent = '', 3000);
 });
 
 document.getElementById('export-btn').addEventListener('click', ()=>{
@@ -1165,15 +922,6 @@ document.getElementById('import-input').addEventListener('change', (ev)=>{
     }
   };
   reader.readAsText(file);
-});
-
-document.getElementById('delete-all-btn').addEventListener('click', ()=>{
-  if(!confirm('¿Borrar TODOS los datos guardados? Esta acción no se puede deshacer. Considere exportar un respaldo primero.')) return;
-  if(!confirm('Confirmación final: se eliminarán los ' + entries.length + ' meses registrados en este navegador. ¿Continuar?')) return;
-  entries = [];
-  saveLocal();
-  renderAll();
-  document.getElementById('form-status').textContent = 'Todos los datos fueron borrados.';
 });
 
 document.getElementById('rent-override-form').addEventListener('submit', (ev)=>{
@@ -1213,6 +961,7 @@ function renderAll(){
   safe('kpis', renderKPIs);
   safe('ruler', renderRuler);
   safe('charts', renderCharts);
+  safe('ipmKpis', renderIPMKpis);
   safe('rentRefTable', renderRentRefTable);
   safe('table', renderTable);
   safe('quality', renderQuality);
