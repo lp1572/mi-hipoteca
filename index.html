@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
@@ -401,7 +402,7 @@
           <button type="submit">Agregar mes</button>
           <button type="button" class="ghost" id="export-btn">Exportar datos</button>
           <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
-            Importar datos<input type="file" id="import-input" accept="application/json" style="display:none;">
+            Importar datos<input type="file" id="import-input" accept=".json,.csv,.xlsx,.xls,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none;">
           </label>
           <span class="status-line" id="form-status"></span>
         </div>
@@ -851,25 +852,183 @@ document.getElementById('export-btn').addEventListener('click', ()=>{
   URL.revokeObjectURL(url);
 });
 
+function normalizeHeader(h){
+  return String(h || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+}
+function parseLocaleNumber(val){
+  if(val == null || val === '') return null;
+  if(typeof val === 'number') return Number.isFinite(val) ? val : null;
+  let s = String(val).trim().replace(/[₡$€\s%]/g, '');
+  if(!s) return null;
+  if(s.includes(',') && s.includes('.')){
+    if(s.lastIndexOf(',') > s.lastIndexOf('.')){
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if(s.includes(',')){
+    const parts = s.split(',');
+    if(parts.length === 2 && parts[1].length <= 2){
+      s = s.replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  }
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : null;
+}
+function parseDateValue(val){
+  if(!val) return null;
+  if(val instanceof Date && !Number.isNaN(val.getTime())){
+    return val.toISOString().slice(0, 10);
+  }
+  if(typeof val === 'number' && typeof XLSX !== 'undefined' && XLSX.SSF){
+    const d = XLSX.SSF.parse_date_code(val);
+    if(d && d.y && d.m){
+      return `${String(d.y).padStart(4,'0')}-${String(d.m).padStart(2,'0')}-${String(d.d || 1).padStart(2,'0')}`;
+    }
+  }
+  const s = String(val).trim();
+  if(/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if(dmy){
+    return `${dmy[3]}-${dmy[2].padStart(2,'0')}-${dmy[1].padStart(2,'0')}`;
+  }
+  const parsed = new Date(s);
+  if(!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return null;
+}
+function mapRowToEntry(rawRow){
+  const map = {};
+  for(const [k, v] of Object.entries(rawRow)){
+    map[normalizeHeader(k)] = v;
+  }
+  const pick = (keys)=>{
+    for(const k of keys){
+      if(map[k] !== undefined && map[k] !== null && String(map[k]).trim() !== '') return map[k];
+    }
+    return null;
+  };
+  const fechaRaw = pick(['fecharaw','fecha_raw','mes','periodo','period']);
+  const fechaPago = pick(['fechapago','fecha_pago','payment_date']);
+  const dateVal = parseDateValue(pick(['date','fecha','fecha_pago','fechapago','mes','periodo'])) || (fechaPago ? parseDateValue(fechaPago) : null);
+  const saldoAnterior = parseLocaleNumber(pick(['saldoanterior','saldo_anterior','previous_balance','saldo_ini','saldo_inicial']));
+  const saldoNuevo = parseLocaleNumber(pick(['saldonuevo','saldo_nuevo','new_balance','saldo_final','saldo_actual']));
+  const cuota = parseLocaleNumber(pick(['cuota','payment','monto_cuota','total_cuota']));
+  const capital = parseLocaleNumber(pick(['capital','capital_vigente','principal','abono_capital']));
+  const interesGanado = parseLocaleNumber(pick(['interesganado','interes_ganado','int_ganado']));
+  const interesAnticipado = parseLocaleNumber(pick(['interesanticipado','interes_anticipado','int_anticipado']));
+  const interesRecuperado = parseLocaleNumber(pick(['interesrecuperado','interes_recuperado','int_recuperado']));
+  let interesTotal = parseLocaleNumber(pick(['Interestotal','interestotal','interes_total','intereses','interes','interest']));
+  const primasSeguro = parseLocaleNumber(pick(['primasseguro','primas_seguro','seguro','seguros','prima_seguro']));
+  const tasa = parseLocaleNumber(pick(['tasa','tasa_vigente','tasa_','rate','interest_rate']));
+  const costoAlquilar = parseLocaleNumber(pick(['costoalquilar','costo_alquilar','alquiler','rent','costo_alquilar_equivalente']));
+  if(!dateVal && saldoAnterior==null && saldoNuevo==null && cuota==null) return null;
+  const entry = {
+    date: dateVal || '',
+    fechaRaw: fechaRaw != null ? String(fechaRaw) : (dateVal || null),
+    fechaPago: fechaPago ? (parseDateValue(fechaPago) || String(fechaPago)) : null,
+    saldoAnterior,
+    saldoNuevo,
+    cuota,
+    capital,
+    interesGanado,
+    interesAnticipado,
+    interesRecuperado,
+    interesTotal,
+    primasSeguro,
+    tasa,
+    costoAlquilar
+  };
+  if(entry.interesTotal == null) entry.interesTotal = totalInterest(entry);
+  return entry;
+}
+function parseCSVText(text){
+  const clean = text.replace(/^\uFEFF/, '');
+  const firstLine = clean.split(/\r?\n/)[0] || '';
+  const delimiter = (firstLine.match(/;/g)||[]).length > (firstLine.match(/,/g)||[]).length ? ';' : ',';
+  const rows = [];
+  let row = [], cell = '', inQuotes = false;
+  for(let i=0;i<clean.length;i++){
+    const ch = clean[i], next = clean[i+1];
+    if(inQuotes){
+      if(ch === '"' && next === '"'){ cell += '"'; i++; }
+      else if(ch === '"'){ inQuotes = false; }
+      else { cell += ch; }
+    } else {
+      if(ch === '"'){ inQuotes = true; }
+      else if(ch === delimiter){ row.push(cell); cell = ''; }
+      else if(ch === '\r' && next === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; i++; }
+      else if(ch === '\n' || ch === '\r'){ row.push(cell); rows.push(row); row = []; cell = ''; }
+      else { cell += ch; }
+    }
+  }
+  if(cell.length || row.length){ row.push(cell); rows.push(row); }
+  if(rows.length < 2) return [];
+  const headers = rows[0].map(h=>String(h||'').trim());
+  const out = [];
+  for(let r=1;r<rows.length;r++){
+    const line = rows[r];
+    if(!line || line.every(c=>String(c||'').trim()==='')) continue;
+    const obj = {};
+    headers.forEach((h, idx)=>{ obj[h] = line[idx] !== undefined ? line[idx] : ''; });
+    const mapped = mapRowToEntry(obj);
+    if(mapped) out.push(mapped);
+  }
+  return out;
+}
 document.getElementById('import-input').addEventListener('change', (ev)=>{
   const file = ev.target.files[0];
   if(!file) return;
+  const statusEl = document.getElementById('form-status');
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
   const reader = new FileReader();
   reader.onload = ()=>{
     try{
-      const imported = JSON.parse(reader.result);
-      if(Array.isArray(imported)){
+      let imported = null;
+      if(ext === 'json' || file.type === 'application/json'){
+        const parsed = JSON.parse(reader.result);
+        if(Array.isArray(parsed)) imported = parsed;
+      } else if(ext === 'csv' || file.type.includes('csv') || file.type === 'text/plain'){
+        imported = parseCSVText(reader.result);
+      } else if(ext === 'xlsx' || ext === 'xls'){
+        if(typeof XLSX === 'undefined'){
+          statusEl.textContent = 'No se pudo cargar el lector de Excel (XLSX).';
+          return;
+        }
+        const wb = XLSX.read(reader.result, { type: 'array', cellDates: true });
+        const firstSheet = wb.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+        imported = rows.map(mapRowToEntry).filter(Boolean);
+      } else {
+        statusEl.textContent = 'Formato no soportado. Use .json, .csv, .xlsx o .xls.';
+        return;
+      }
+      if(Array.isArray(imported) && imported.length > 0){
         entries = imported;
         sortEntries();
         saveLocal();
         renderAll();
-        document.getElementById('form-status').textContent = 'Datos importados.';
+        statusEl.textContent = `Datos importados (${imported.length} filas).`;
+      } else {
+        statusEl.textContent = 'Archivo inválido o sin filas válidas.';
       }
     }catch(e){
-      document.getElementById('form-status').textContent = 'Archivo inválido.';
+      console.error('Import error:', e);
+      statusEl.textContent = 'Archivo inválido.';
+    } finally {
+      ev.target.value = '';
     }
   };
-  reader.readAsText(file);
+  if(ext === 'xlsx' || ext === 'xls'){
+    reader.readAsArrayBuffer(file);
+  } else {
+    reader.readAsText(file);
+  }
 });
 
 document.getElementById('rent-override-form').addEventListener('submit', (ev)=>{
