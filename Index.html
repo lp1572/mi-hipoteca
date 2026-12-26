@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
@@ -243,42 +244,6 @@
   .flag.ok{background:var(--teal-soft);border-left-color:var(--teal);}
   .flag.ok .dot{background:var(--teal);}
 
-  .rent-summary-table{
-    width:100%;border-collapse:separate;border-spacing:0;
-    background:var(--surface);border:1px solid var(--rule-strong);
-    border-radius:14px;overflow:hidden;
-    box-shadow:0 1px 2px rgba(60,45,10,0.04), 0 6px 16px -10px rgba(60,45,10,0.18);
-  }
-  .rent-summary-table th{
-    background:transparent;color:var(--ink-soft);
-    font-family:var(--font-mono);font-size:10.5px;font-weight:600;
-    letter-spacing:.12em;text-transform:uppercase;
-    padding:14px 18px;border-bottom:1px solid var(--rule);
-    text-align:left;
-  }
-  .rent-summary-table th.num{text-align:right;}
-  .rent-summary-table td{
-    padding:16px 18px;border-bottom:1px solid var(--rule);
-    font-family:var(--font-body);font-size:14px;color:var(--ink);
-    background:transparent;white-space:normal;text-align:left;
-  }
-  .rent-summary-table td.concept{font-weight:600;font-size:15px;}
-  .rent-summary-table td.amount{
-    font-family:var(--font-mono);font-size:17px;font-weight:600;
-    text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;
-  }
-  .rent-summary-table td.desc{color:var(--ink-soft);font-size:13px;}
-  .rent-summary-table tr:last-child td{border-bottom:none;}
-  .rent-summary-table tr.total-row td{
-    background:var(--gold-soft);font-weight:600;
-  }
-  .rent-summary-table tr.total-row td.desc{color:var(--ink);font-weight:600;}
-  .rent-summary-table .teal{color:var(--teal);}
-  .rent-summary-table .brick{color:var(--brick);}
-  .rent-footer-meta{
-    margin-top:10px;font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);
-  }
-
   .config-note{
     font-size:12px;color:var(--ink-soft);
     background:var(--gold-soft);border-radius:8px;padding:10px 12px;margin-top:14px;
@@ -358,19 +323,7 @@
   <section id="alquiler">
     <h2>Alquiler vs compra</h2>
     <p class="lede">Comparación de costo real: alquiler evitado contra el interés efectivamente pagado. El capital abonado no se cuenta como costo — se muestra aparte como patrimonio construido.</p>
-    <div id="rent-summary-wrap" style="margin-bottom:14px;">
-      <table class="rent-summary-table" id="rent-summary-table">
-        <thead>
-          <tr>
-            <th>Concepto</th>
-            <th class="num">Monto acumulado</th>
-            <th>Descripción / impacto</th>
-          </tr>
-        </thead>
-        <tbody id="rent-summary-tbody"></tbody>
-      </table>
-      <div class="rent-footer-meta" id="rent-summary-meta"></div>
-    </div>
+    <div class="grid" id="rent-kpis" style="margin-bottom:14px;"></div>
     <div class="card">
       <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> es solo el efectivo (interés pagado vs. alquiler evitado). La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido — esa es su posición real. Por encima de la línea gris = mejor que alquilar; por debajo = peor.</div>
       <div class="chart-box tall"><canvas id="chartAhorro" role="img" aria-label="Ahorro acumulado de comprar versus alquilar"></canvas></div>
@@ -447,9 +400,9 @@
         </label>
         <div class="form-actions" style="grid-column:1/-1;">
           <button type="submit">Agregar mes</button>
-          <button type="button" class="ghost" id="export-btn">Exportar datos</button>
+          <button type="button" class="ghost" id="export-btn">Exportar CSV</button>
           <label class="ghost" style="border:1px solid var(--rule-strong);border-radius:8px;padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;font-size:13px;">
-            Importar datos<input type="file" id="import-input" accept="application/json" style="display:none;">
+            Importar CSV / Excel<input type="file" id="import-input" accept=".csv,.xlsx,.xls" style="display:none;">
           </label>
           <span class="status-line" id="form-status"></span>
         </div>
@@ -477,47 +430,21 @@
 
 </main>
 
-<footer class="wrap">Datos guardados localmente en este navegador. Use exportar/importar para llevar sus datos a otro dispositivo.</footer>
+<footer class="wrap">Los datos no se guardan: al cerrar o recargar la página se borran. Use Exportar CSV para conservar sus cambios.</footer>
 
 <script>
 /* ============ CONFIG ============ */
 /* Para sincronizar entre dispositivos, cree un proyecto gratuito en supabase.com,
    una tabla "mortgage_entries", y pegue su URL y anon key aquí. Si se deja vacío,
-   la app funciona 100% local en este navegador (localStorage). */
+   la app funciona 100% local sin guardar datos. */
 const SUPABASE_URL = "";
 const SUPABASE_ANON_KEY = "";
 
-/* ============ SEED DATA (historial May 2020 - Mar 2026) ============ */
-const SEED_DATA = [{"date": "2020-05-01", "fechaRaw": "20-may", "fechaPago": null, "saldoAnterior": 57900000.0, "saldoNuevo": 57876701.51, "cuota": 474759.77, "capital": 23298.49, "interesGanado": 451461.28, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 451461.28, "primasSeguro": null, "tasa": 9.0, "costoAlquilar": 330000.0}, {"date": "2021-02-01", "fechaRaw": "21-feb", "fechaPago": null, "saldoAnterior": 57876701.51, "saldoNuevo": 57828587.39, "cuota": 370082.91, "capital": 48114.12, "interesGanado": 321968.79, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 321968.79, "primasSeguro": null, "tasa": 6.55, "costoAlquilar": 330000.0}, {"date": "2021-03-01", "fechaRaw": "21-mar", "fechaPago": null, "saldoAnterior": 57828587.39, "saldoNuevo": 57780473.27, "cuota": 369824.01, "capital": 48114.12, "interesGanado": 321709.89, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 321709.89, "primasSeguro": null, "tasa": 6.55, "costoAlquilar": 330000.0}, {"date": "2021-04-01", "fechaRaw": "21-Apr", "fechaPago": null, "saldoAnterior": 57780473.27, "saldoNuevo": 57701526.11, "cuota": 380355.4, "capital": 78947.16, "interesGanado": 301408.24, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 301408.24, "primasSeguro": null, "tasa": 6.8, "costoAlquilar": 330000.0}, {"date": "2021-05-01", "fechaRaw": "21-may", "fechaPago": null, "saldoAnterior": 57701526.11, "saldoNuevo": 57653486.54, "cuota": 376385.06, "capital": 48039.57, "interesGanado": 328345.49, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 328345.49, "primasSeguro": null, "tasa": 6.6, "costoAlquilar": 330000.0}, {"date": "2021-06-01", "fechaRaw": "21-jun", "fechaPago": null, "saldoAnterior": 57653486.54, "saldoNuevo": 57593538.31, "cuota": 372715.91, "capital": 59948.23, "interesGanado": 312767.68, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 312767.68, "primasSeguro": null, "tasa": 6.55, "costoAlquilar": 330000.0}, {"date": "2021-07-01", "fechaRaw": "21-jul", "fechaPago": null, "saldoAnterior": 57593538.31, "saldoNuevo": 57543138.14, "cuota": 383284.61, "capital": 50400.17, "interesGanado": 320404.44, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 332884.44, "primasSeguro": 12480.0, "tasa": 6.55, "costoAlquilar": 330000.0}, {"date": "2021-08-01", "fechaRaw": "21-Aug", "fechaPago": null, "saldoAnterior": 57543138.14, "saldoNuevo": 57481154.58, "cuota": 379520.96, "capital": 61983.56, "interesGanado": 305057.4, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 317537.4, "primasSeguro": 12480.0, "tasa": 6.5, "costoAlquilar": 330000.0}, {"date": "2021-09-01", "fechaRaw": "21-Sep", "fechaPago": null, "saldoAnterior": 57481154.58, "saldoNuevo": 57429548.66, "cuota": 381435.47, "capital": 51605.92, "interesGanado": 317349.55, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 329829.55, "primasSeguro": 12480.0, "tasa": null, "costoAlquilar": 330000.0}, {"date": "2021-10-01", "fechaRaw": "21-oct", "fechaPago": null, "saldoAnterior": 57429548.66, "saldoNuevo": 57377097.37, "cuota": 379535.1, "capital": 52451.29, "interesGanado": 314603.81, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 327083.81, "primasSeguro": 12480.0, "tasa": 6.45, "costoAlquilar": 330000.0}, {"date": "2021-11-01", "fechaRaw": "21-nov", "fechaPago": null, "saldoAnterior": 57377097.37, "saldoNuevo": 57311092.94, "cuota": 368513.93, "capital": 66004.43, "interesGanado": 290029.5, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 302509.5, "primasSeguro": 12480.0, "tasa": 6.15, "costoAlquilar": 330000.0}, {"date": "2021-12-01", "fechaRaw": "21-Dec", "fechaPago": null, "saldoAnterior": 57311092.94, "saldoNuevo": 57254756.16, "cuota": 368180.33, "capital": 56336.78, "interesGanado": 299363.55, "interesAnticipado": null, "interesRecuperado": null, "interesTotal": 311843.55, "primasSeguro": 12480.0, "tasa": 6.15, "costoAlquilar": 330000.0}, {"date": "2022-01-01", "fechaRaw": "22-Jan", "fechaPago": null, "saldoAnterior": 57254756.16, "saldoNuevo": 57187054.63, "cuota": 364886.63, "capital": 67701.53, "interesGanado": 208783.74, "interesAnticipado": null, "interesRecuperado": 75921.36, "interesTotal": 297185.1, "primasSeguro": 12480.0, "tasa": 6.05, "costoAlquilar": 346000.0}, {"date": "2022-02-01", "fechaRaw": "22-feb", "fechaPago": null, "saldoAnterior": 57187054.63, "saldoNuevo": 57128495.45, "cuota": 364886.63, "capital": 58559.18, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 293847.45, "interesTotal": 306327.45, "primasSeguro": 12480.0, "tasa": 6.05, "costoAlquilar": 346000.0}, {"date": "2022-03-01", "fechaRaw": "22-mar", "fechaPago": null, "saldoAnterior": 57128495.45, "saldoNuevo": 57070852.5, "cuota": 368521.51, "capital": 57642.95, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 298398.56, "interesTotal": 310878.56, "primasSeguro": 12480.0, "tasa": 6.15, "costoAlquilar": 346000.0}, {"date": "2022-04-01", "fechaRaw": "22-Apr", "fechaPago": null, "saldoAnterior": 57070852.5, "saldoNuevo": 56984768.26, "cuota": 372191.72, "capital": 86084.24, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 273627.48, "interesTotal": 286107.48, "primasSeguro": 12480.0, "tasa": 6.25, "costoAlquilar": 346000.0}, {"date": "2022-05-01", "fechaRaw": "22-may", "fechaPago": null, "saldoAnterior": 56984768.26, "saldoNuevo": 56936281.15, "cuota": 399753.39, "capital": 48487.11, "interesGanado": null, "interesAnticipado": 21857.17, "interesRecuperado": 316929.11, "interesTotal": 351266.28, "primasSeguro": 12480.0, "tasa": 7.0, "costoAlquilar": 346000.0}, {"date": "2022-06-01", "fechaRaw": "22-jun", "fechaPago": null, "saldoAnterior": 56936281.15, "saldoNuevo": 56876074.61, "cuota": 397906.65, "capital": 60206.54, "interesGanado": 10822.7, "interesAnticipado": 10841.29, "interesRecuperado": 303556.12, "interesTotal": 337700.11, "primasSeguro": 12480.0, "tasa": 6.95, "costoAlquilar": 346000.0}, {"date": "2022-07-01", "fechaRaw": "22-jul", "fechaPago": null, "saldoAnterior": 56876074.61, "saldoNuevo": 56825833.65, "cuota": 396019.0, "capital": 50240.96, "interesGanado": 10740.46, "interesAnticipado": 43007.66, "interesRecuperado": 279549.92, "interesTotal": 345778.04, "primasSeguro": 12480.0, "tasa": 6.9, "costoAlquilar": 346000.0}, {"date": "2022-08-01", "fechaRaw": "22-Aug", "fechaPago": null, "saldoAnterior": 56825833.65, "saldoNuevo": 56766664.26, "cuota": 405866.41, "capital": 59169.39, "interesGanado": 11062.52, "interesAnticipado": 22201.0, "interesRecuperado": 299713.5, "interesTotal": 346697.02, "primasSeguro": 13720.0, "tasa": 7.13, "costoAlquilar": 346000.0}, {"date": "2022-09-01", "fechaRaw": "22-Sep", "fechaPago": null, "saldoAnterior": 56766664.26, "saldoNuevo": 56725734.25, "cuota": 433579.27, "capital": 40930.01, "interesGanado": 12201.15, "interesAnticipado": 24448.55, "interesRecuperado": 342279.56, "interesTotal": 392649.26, "primasSeguro": 13720.0, "tasa": 7.86, "costoAlquilar": 346000.0}, {"date": "2022-10-01", "fechaRaw": "22-oct", "fechaPago": null, "saldoAnterior": 56725734.25, "saldoNuevo": 56691141.09, "cuota": 462912.87, "capital": 34593.16, "interesGanado": 13316.8, "interesAnticipado": 26668.87, "interesRecuperado": 373364.04, "interesTotal": 428319.71, "primasSeguro": 14970.0, "tasa": 8.58, "costoAlquilar": 346000.0}, {"date": "2022-11-01", "fechaRaw": "22-nov", "fechaPago": null, "saldoAnterior": 56691141.09, "saldoNuevo": 56649376.72, "cuota": 501704.79, "capital": 41764.37, "interesGanado": 14816.62, "interesAnticipado": 44498.66, "interesRecuperado": 385655.14, "interesTotal": 459940.42, "primasSeguro": 14970.0, "tasa": 9.55, "costoAlquilar": 346000.0}, {"date": "2022-12-01", "fechaRaw": "22-Dec", "fechaPago": null, "saldoAnterior": 56649376.72, "saldoNuevo": 56624413.83, "cuota": 516314.79, "capital": 24962.89, "interesGanado": 15254.79, "interesAnticipado": 107013.0, "interesRecuperado": 351614.11, "interesTotal": 491351.9, "primasSeguro": 17470.0, "tasa": 9.85, "costoAlquilar": 346000.0}, {"date": "2023-01-01", "fechaRaw": "23-Jan", "fechaPago": null, "saldoAnterior": 56624413.83, "saldoNuevo": 56585472.62, "cuota": 431742.82, "capital": 38941.21, "interesGanado": 15668.02, "interesAnticipado": 37465.19, "interesRecuperado": 324698.4, "interesTotal": 392801.61, "primasSeguro": 14970.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-02-01", "fechaRaw": "23-feb", "fechaPago": null, "saldoAnterior": 56585472.62, "saldoNuevo": 56544782.34, "cuota": 442508.63, "capital": 40690.28, "interesGanado": 12454.05, "interesAnticipado": 62399.05, "interesRecuperado": 311995.25, "interesTotal": 401818.35, "primasSeguro": 14970.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-03-01", "fechaRaw": "23-mar", "fechaPago": null, "saldoAnterior": 56544782.34, "saldoNuevo": 56503813.99, "cuota": 442489.52, "capital": 40968.35, "interesGanado": 12425.99, "interesAnticipado": 49883.34, "interesRecuperado": 324241.84, "interesTotal": 401521.17, "primasSeguro": 14970.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-04-01", "fechaRaw": "23-Apr", "fechaPago": null, "saldoAnterior": 56503813.99, "saldoNuevo": 56425180.0, "cuota": 442498.25, "capital": 78633.99, "interesGanado": 12425.66, "interesAnticipado": null, "interesRecuperado": 336468.6, "interesTotal": 363864.26, "primasSeguro": 14970.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-05-01", "fechaRaw": "23-may", "fechaPago": null, "saldoAnterior": 56425180.0, "saldoNuevo": 56383393.87, "cuota": 442534.39, "capital": 41786.13, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 385778.26, "interesTotal": 400748.26, "primasSeguro": 14970.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-06-01", "fechaRaw": "23-jun", "fechaPago": null, "saldoAnterior": 56383393.87, "saldoNuevo": 56328886.68, "cuota": 442534.39, "capital": 54507.19, "interesGanado": null, "interesAnticipado": 12435.24, "interesRecuperado": 360621.96, "interesTotal": 388027.2, "primasSeguro": 14970.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-07-01", "fechaRaw": "23-jul", "fechaPago": null, "saldoAnterior": 56328886.68, "saldoNuevo": 56286442.11, "cuota": 445402.37, "capital": 42444.57, "interesGanado": 12411.2, "interesAnticipado": 62116.1, "interesRecuperado": 310580.5, "interesTotal": 402957.8, "primasSeguro": 17850.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-08-01", "fechaRaw": "23-Aug", "fechaPago": null, "saldoAnterior": 56286442.11, "saldoNuevo": 56231293.52, "cuota": 445367.59, "capital": 55148.59, "interesGanado": 12367.06, "interesAnticipado": null, "interesRecuperado": 360001.94, "interesTotal": 390219.0, "primasSeguro": 17850.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-09-01", "fechaRaw": "23-Sep", "fechaPago": null, "saldoAnterior": 56231293.52, "saldoNuevo": 56188181.83, "cuota": 445414.38, "capital": 43111.69, "interesGanado": null, "interesAnticipado": 24803.39, "interesRecuperado": 359649.3, "interesTotal": 402302.69, "primasSeguro": 17850.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-10-01", "fechaRaw": "23-oct", "fechaPago": null, "saldoAnterior": 56188181.83, "saldoNuevo": 56144775.33, "cuota": null, "capital": 43406.5, "interesGanado": 12373.18, "interesAnticipado": 61960.94, "interesRecuperado": 309804.75, "interesTotal": null, "primasSeguro": 17850.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-11-01", "fechaRaw": "23-nov", "fechaPago": null, "saldoAnterior": 56144775.33, "saldoNuevo": 56088689.24, "cuota": 445366.52, "capital": 56086.09, "interesGanado": 12334.72, "interesAnticipado": 49530.46, "interesRecuperado": 309565.25, "interesTotal": 389280.43, "primasSeguro": 17850.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2023-12-01", "fechaRaw": "23-Dec", "fechaPago": null, "saldoAnterior": 56088689.24, "saldoNuevo": 56044602.6, "cuota": 449974.91, "capital": 44086.64, "interesGanado": 12320.79, "interesAnticipado": 49480.98, "interesRecuperado": 326236.5, "interesTotal": 405888.27, "primasSeguro": 17850.0, "tasa": 8.05, "costoAlquilar": 346000.0}, {"date": "2024-01-01", "fechaRaw": "24-Jan", "fechaPago": null, "saldoAnterior": 56044602.6, "saldoNuevo": 55987408.27, "cuota": 472307.84, "capital": 57194.33, "interesGanado": 12321.62, "interesAnticipado": 40536.37, "interesRecuperado": 344405.52, "interesTotal": 415113.51, "primasSeguro": 17850.0, "tasa": 8.8, "costoAlquilar": 363000.0}, {"date": "2024-02-01", "fechaRaw": "24-feb", "fechaPago": null, "saldoAnterior": 55987408.27, "saldoNuevo": 55949145.3, "cuota": 475939.82, "capital": 38262.97, "interesGanado": 13456.95, "interesAnticipado": 13498.33, "interesRecuperado": 391451.57, "interesTotal": 437676.85, "primasSeguro": 19270.0, "tasa": 8.8, "costoAlquilar": 363000.0}, {"date": "2024-03-01", "fechaRaw": "24-mar", "fechaPago": null, "saldoAnterior": 55910596.51, "saldoNuevo": 55844800.09, "cuota": 475944.03, "capital": 65796.42, "interesGanado": 13442.66, "interesAnticipado": 40439.45, "interesRecuperado": 336995.5, "interesTotal": 410147.61, "primasSeguro": 19270.0, "tasa": 8.8, "costoAlquilar": 363000.0}, {"date": "2024-04-01", "fechaRaw": "24-Apr", "fechaPago": null, "saldoAnterior": 55844800.09, "saldoNuevo": 55805471.34, "cuota": 475933.61, "capital": 39328.75, "interesGanado": 13416.35, "interesAnticipado": 94247.66, "interesRecuperado": 309670.85, "interesTotal": 436604.86, "primasSeguro": 19270.0, "tasa": 8.8, "costoAlquilar": 363000.0}, {"date": "2024-05-01", "fechaRaw": "24-may", "fechaPago": null, "saldoAnterior": 55805471.34, "saldoNuevo": 55752394.24, "cuota": 475914.83, "capital": 53077.1, "interesGanado": 13388.1, "interesAnticipado": 40363.41, "interesRecuperado": 349816.22, "interesTotal": 422837.73, "primasSeguro": 19270.0, "tasa": 8.8, "costoAlquilar": 363000.0}, {"date": "2024-06-01", "fechaRaw": "24-jun", "fechaPago": null, "saldoAnterior": 55752394.24, "saldoNuevo": 55718674.54, "cuota": 501368.47, "capital": 33719.7, "interesGanado": 14426.67, "interesAnticipado": null, "interesRecuperado": 433952.1, "interesTotal": 467648.77, "primasSeguro": 19270.0, "tasa": 9.47, "costoAlquilar": 363000.0}, {"date": "2024-07-01", "fechaRaw": "24-jul", "fechaPago": null, "saldoAnterior": 55718674.54, "saldoNuevo": 55668915.17, "cuota": 494475.86, "capital": 49759.37, "interesGanado": null, "interesAnticipado": 14181.54, "interesRecuperado": 411264.95, "interesTotal": 444716.49, "primasSeguro": 19270.0, "tasa": 9.29, "costoAlquilar": 363000.0}, {"date": "2024-08-01", "fechaRaw": "24-Aug", "fechaPago": null, "saldoAnterior": 55668915.17, "saldoNuevo": 55632221.84, "cuota": 490930.89, "capital": 36693.33, "interesGanado": 14018.96, "interesAnticipado": null, "interesRecuperado": 420948.6, "interesTotal": 454237.56, "primasSeguro": 19270.0, "tasa": 9.08, "costoAlquilar": 363000.0}, {"date": "2024-09-01", "fechaRaw": "24-Sep", "fechaPago": null, "saldoAnterior": 55541218.3, "saldoNuevo": 55594098.08, "cuota": 486435.59, "capital": 38123.76, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 429041.83, "interesTotal": 448311.83, "primasSeguro": 19270.0, "tasa": 9.08, "costoAlquilar": 363000.0}, {"date": "2024-10-01", "fechaRaw": "24-oct", "fechaPago": null, "saldoAnterior": 55594098.08, "saldoNuevo": 55541218.3, "cuota": 483393.69, "capital": 52879.78, "interesGanado": null, "interesAnticipado": 41124.4, "interesRecuperado": 370119.51, "interesTotal": 430513.91, "primasSeguro": 19270.0, "tasa": 9.0, "costoAlquilar": 363000.0}, {"date": "2024-11-01", "fechaRaw": "24-nov", "fechaPago": null, "saldoAnterior": 55541218.3, "saldoNuevo": 55501420.73, "cuota": 482161.1, "capital": 39797.57, "interesGanado": 13610.31, "interesAnticipado": 54597.78, "interesRecuperado": 354885.44, "interesTotal": 442363.53, "primasSeguro": 19270.0, "tasa": 8.97, "costoAlquilar": 363000.0}, {"date": "2024-12-01", "fechaRaw": "24-Dec", "fechaPago": null, "saldoAnterior": 55501420.73, "saldoNuevo": 55447463.6, "cuota": 481465.49, "capital": 53957.13, "interesGanado": 13570.11, "interesAnticipado": 13609.25, "interesRecuperado": 381059.0, "interesTotal": 427508.36, "primasSeguro": 19270.0, "tasa": 8.95, "costoAlquilar": 363000.0}, {"date": "2025-01-01", "fechaRaw": "25-Jan", "fechaPago": null, "saldoAnterior": 55447463.6, "saldoNuevo": 55406022.9, "cuota": 478406.66, "capital": 41440.7, "interesGanado": 13461.26, "interesAnticipado": 13474.49, "interesRecuperado": 390760.21, "interesTotal": 436965.96, "primasSeguro": 19270.0, "tasa": 8.87, "costoAlquilar": null}, {"date": "2025-02-01", "fechaRaw": "25-feb", "fechaPago": null, "saldoAnterior": 55406022.9, "saldoNuevo": 55364020.64, "cuota": 477730.47, "capital": 42002.26, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 403031.92, "interesTotal": 435728.21, "primasSeguro": 19270.0, "tasa": 8.79, "costoAlquilar": null}, {"date": "2025-03-01", "fechaRaw": "25-mar", "fechaPago": null, "saldoAnterior": 55364020.64, "saldoNuevo": 55280735.88, "cuota": 475875.12, "capital": 83284.76, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 373320.36, "interesTotal": 392590.36, "primasSeguro": 19270.0, "tasa": 8.79, "costoAlquilar": null}, {"date": "2025-04-01", "fechaRaw": "abril 25", "fechaPago": null, "saldoAnterior": 55280735.88, "saldoNuevo": 55237349.31, "cuota": 474884.33, "capital": 43386.57, "interesGanado": null, "interesAnticipado": 39893.0, "interesRecuperado": 372334.76, "interesTotal": 431497.76, "primasSeguro": 19270.0, "tasa": 8.78, "costoAlquilar": null}, {"date": "2025-05-01", "fechaRaw": "25-may", "fechaPago": null, "saldoAnterior": 55237349.31, "saldoNuevo": 55179574.68, "cuota": 452274.22, "capital": 57774.63, "interesGanado": 13119.72, "interesAnticipado": null, "interesRecuperado": 381379.87, "interesTotal": 394499.59, "primasSeguro": null, "tasa": 8.57, "costoAlquilar": null}, {"date": "2025-06-01", "fechaRaw": "25-jun", "fechaPago": "03/07/2025", "saldoAnterior": 55179574.68, "saldoNuevo": 55133370.44, "cuota": 447863.04, "capital": 46204.24, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 401658.8, "interesTotal": 401658.8, "primasSeguro": null, "tasa": 8.57, "costoAlquilar": null}, {"date": "2025-07-01", "fechaRaw": "25-jul", "fechaPago": "04/08/2025", "saldoAnterior": 55074198.25, "saldoNuevo": 55027599.04, "cuota": 449335.09, "capital": 46599.21, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 402735.88, "interesTotal": 402735.88, "primasSeguro": null, "tasa": 8.61, "costoAlquilar": null}, {"date": "2025-08-01", "fechaRaw": "ago 25", "fechaPago": "01/09/2025", "saldoAnterior": 55027599.04, "saldoNuevo": 54980115.18, "cuota": 447552.9, "capital": 47483.86, "interesGanado": null, "interesAnticipado": 25810.21, "interesRecuperado": 374258.83, "interesTotal": 400069.04, "primasSeguro": null, "tasa": 8.56, "costoAlquilar": null}, {"date": "2025-09-01", "fechaRaw": "sep 25", "fechaPago": "03/10/2025", "saldoAnterior": 54980115.18, "saldoNuevo": 54919053.49, "cuota": 447858.52, "capital": 61061.69, "interesGanado": 12871.7, "interesAnticipado": null, "interesRecuperado": 373925.13, "interesTotal": 386796.83, "primasSeguro": null, "tasa": null, "costoAlquilar": null}, {"date": "2025-10-01", "fechaRaw": "oct 25", "fechaPago": "29/10/2025", "saldoAnterior": 54919053.49, "saldoNuevo": 54870441.85, "cuota": 447880.77, "capital": 48611.64, "interesGanado": null, "interesAnticipado": 64398.23, "interesRecuperado": 334870.9, "interesTotal": 399269.13, "primasSeguro": null, "tasa": null, "costoAlquilar": null}, {"date": "2025-11-01", "fechaRaw": "nov 25", "fechaPago": "02/12/2025", "saldoAnterior": 54870441.85, "saldoNuevo": 54808496.47, "cuota": 445680.8, "capital": 61945.38, "interesGanado": 12736.1, "interesAnticipado": 12793.08, "interesRecuperado": 358206.24, "interesTotal": 383735.42, "primasSeguro": null, "tasa": null, "costoAlquilar": null}, {"date": "2025-12-01", "fechaRaw": "Dec 25", "fechaPago": "05/01/2026", "saldoAnterior": 54808496.47, "saldoNuevo": 54758641.72, "cuota": 444581.6, "capital": 49854.75, "interesGanado": 12719.15, "interesAnticipado": null, "interesRecuperado": 382007.7, "interesTotal": 394726.85, "primasSeguro": null, "tasa": null, "costoAlquilar": null}, {"date": "2026-01-01", "fechaRaw": "enero 26", "fechaPago": "03/02/2026", "saldoAnterior": 54758641.72, "saldoNuevo": 54708221.74, "cuota": 444360.41, "capital": 50419.98, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 393940.43, "interesTotal": 393940.43, "primasSeguro": null, "tasa": null, "costoAlquilar": null}, {"date": "2026-02-01", "fechaRaw": "feb 26", "fechaPago": "03/03/2026", "saldoAnterior": 54708221.74, "saldoNuevo": 54619061.57, "cuota": 442530.25, "capital": 89160.17, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 353370.08, "interesTotal": 353370.08, "primasSeguro": null, "tasa": null, "costoAlquilar": null}, {"date": "2026-03-01", "fechaRaw": "mar 26", "fechaPago": "06/04/2026", "saldoAnterior": 54619061.57, "saldoNuevo": 54567169.8, "cuota": 441557.74, "capital": 51891.77, "interesGanado": null, "interesAnticipado": null, "interesRecuperado": 389665.97, "interesTotal": 389665.97, "primasSeguro": null, "tasa": null, "costoAlquilar": null}];
-
 /* ============ STATE ============ */
-const LS_KEY = "mi_hipoteca_entries_v1";
-const RENT_LS_KEY = "mi_hipoteca_rent_overrides_v1";
 let entries = [];
 let rentOverrides = {}; // { "2026": 380000 }
 let supabaseClient = null;
 
-function loadEntries(){
-  const local = localStorage.getItem(LS_KEY);
-  if(local){
-    try{ entries = JSON.parse(local); return; }catch(e){}
-  }
-  entries = SEED_DATA.slice();
-  saveLocal();
-}
-function loadRentOverrides(){
-  const local = localStorage.getItem(RENT_LS_KEY);
-  if(local){
-    try{ rentOverrides = JSON.parse(local); return; }catch(e){}
-  }
-  rentOverrides = {};
-}
-function saveRentOverrides(){
-  localStorage.setItem(RENT_LS_KEY, JSON.stringify(rentOverrides));
-}
-function saveLocal(){
-  localStorage.setItem(LS_KEY, JSON.stringify(entries));
-}
 function sortEntries(){
   entries.sort((a,b)=> (a.date||"").localeCompare(b.date||""));
 }
@@ -528,18 +455,11 @@ async function initSupabase(){
   if(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase){
     supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     badgeWrap.innerHTML = '<span class="stamp synced">Al día · sync</span>';
-    try{
-      const { data, error } = await supabaseClient.from('mortgage_entries').select('*').order('date');
-      if(!error && data && data.length){
-        entries = data;
-      }
-    }catch(e){ console.warn('Supabase no disponible, usando datos locales', e); }
   } else {
     badgeWrap.innerHTML = '<span class="stamp local">Solo local</span>';
   }
 }
 async function persistEntry(entry){
-  saveLocal();
   if(supabaseClient){
     try{ await supabaseClient.from('mortgage_entries').upsert(entry); }
     catch(e){ console.warn('No se pudo guardar en Supabase', e); }
@@ -599,7 +519,7 @@ function renderKPIs(){
     <div class="kpi"><div class="label">% del préstamo pagado</div><div class="value teal">${paidOffPct.toFixed(1)}%</div><div class="foot">${monthsElapsed} pagos registrados</div></div>
     <div class="kpi"><div class="label">Cuota actual</div><div class="value">${crc(last.cuota)}</div><div class="foot">tasa vigente ${last.tasa!=null?pct(last.tasa):'sin dato'}</div></div>
     <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado a la fecha</div></div>
-    <div class="kpi"><div class="label">Interés total pagado</div><div class="value brick">${crc(totalInt)}</div><div class="foot">desde may 2020</div></div>
+    <div class="kpi"><div class="label">Interés total pagado</div><div class="value brick">${crc(totalInt)}</div><div class="foot">desde ${monthLabel(first.date)}</div></div>
   `;
 }
 
@@ -607,7 +527,7 @@ function renderKPIs(){
 function renderRuler(){
   const svg = document.getElementById('timeline-ruler');
   const totalMonths = 370;
-  const monthsElapsed = entries.length;
+  const monthsElapsed = entries[entries.length-1].numero || entries.length;
   const w = 860, bandY=18, bandH=22;
   const scale = (m)=> (m/totalMonths)*w;
   const bands = [
@@ -685,7 +605,6 @@ function renderRentOverrideList(){
   box.querySelectorAll('[data-remove-year]').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       delete rentOverrides[btn.dataset.removeYear];
-      saveRentOverrides();
       renderRentOverrideList();
       renderAll();
     });
@@ -696,45 +615,22 @@ function renderRentKpisOnly(){
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const lastKnownRent = [...rentSeries].reverse().find(v=>v!=null);
   const totalRentAvoided = rentSeries.reduce((s,v)=> s + (v||0), 0);
-  const totalInt = entries.reduce((s,e)=> s + (totalInterest(e)||0), 0);
+  const rentKpis = document.getElementById('rent-kpis');
   const cashSavings = savingsSeries[savingsSeries.length-1];
   const breakEvenIdx = savingsSeries.findIndex(v=>v>0);
   const first = entries[0], last = entries[entries.length-1];
   const equity = first.saldoAnterior - last.saldoNuevo;
   const netPosition = cashSavings + equity;
-  const breakEvenLabel = breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no';
-
-  const tbody = document.getElementById('rent-summary-tbody');
-  if(tbody){
-    tbody.innerHTML = `
-      <tr>
-        <td class="concept">Total ahorrado por no alquilar</td>
-        <td class="amount teal">${crc(totalRentAvoided)}</td>
-        <td class="desc">Suma del alquiler evitado (bruto)</td>
-      </tr>
-      <tr>
-        <td class="concept">Interés total pagado</td>
-        <td class="amount brick">${crc(totalInt)}</td>
-        <td class="desc">Costo real de financiamiento</td>
-      </tr>
-      <tr>
-        <td class="concept">Patrimonio construido</td>
-        <td class="amount teal">${crc(equity)}</td>
-        <td class="desc">Capital abonado, no es un costo</td>
-      </tr>
-      <tr class="total-row">
-        <td class="concept">Posición total vs. alquilar</td>
-        <td class="amount ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</td>
-        <td class="desc">Ahorro en efectivo + patrimonio · Equilibrio caja: ${breakEvenLabel}</td>
-      </tr>
-    `;
-  }
-  const meta = document.getElementById('rent-summary-meta');
-  if(meta){
-    meta.textContent = `Alquiler mensual de referencia: ${crc(lastKnownRent)} · Datos históricos acumulados desde ${monthLabel(first.date)}`;
-  }
+  rentKpis.innerHTML = `
+    <div class="kpi"><div class="label">Total ahorrado por no alquilar</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">suma del alquiler evitado, bruto</div></div>
+    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado para la comparación</div></div>
+    <div class="kpi"><div class="label">Ahorro en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">interés pagado vs. alquiler evitado</div></div>
+    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado, no es un costo</div></div>
+    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">efectivo + patrimonio</div></div>
+    <div class="kpi"><div class="label">Punto de equilibrio (caja)</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div></div>
+  `;
   document.getElementById('rent-note').textContent =
-    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"Posición total vs. alquilar\" suma el ahorro en efectivo (interés pagado vs. alquiler evitado) más el patrimonio construido.";
+    "\"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"ahorro en efectivo\" resta el interés pagado de esa cifra; \"posición total\" además suma el patrimonio construido. Los meses sin alquiler usan el valor manual del año o el último conocido.";
 }
 
 let chartTasa, chartCapInt, chartAhorro;
@@ -913,34 +809,104 @@ document.getElementById('entry-form').addEventListener('submit', async (ev)=>{
   setTimeout(()=> document.getElementById('form-status').textContent = '', 3000);
 });
 
+/* ============ IMPORTAR / EXPORTAR CSV y EXCEL ============ */
+const clean = (t)=> String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+
+function parseNum(v){
+  if(typeof v === 'number') return v;
+  let t = String(v==null?'':v).replace(/[^0-9,.\-]/g,'');
+  if(t==='' || t==='-') return null;
+  t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g,'').replace(',','.') : t.replace(/,/g,'');
+  const n = parseFloat(t);
+  return isNaN(n) ? null : n;
+}
+
+/* fechas día/mes/año, o número de serie de Excel */
+function parseDate(v){
+  if(typeof v === 'number') return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,10);
+  const m = String(v||'').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` : null;
+}
+
+function rowsToEntries(rows){
+  const h = rows.findIndex(r=> r.some(c=>clean(c)==='saldo nuevo'));
+  if(h<0) throw new Error('No se encontró la columna "Saldo nuevo".');
+  const head = rows[h].map(clean);
+  const col = (name)=> head.indexOf(clean(name));
+  const missing = ['Fecha de Pago','Saldo nuevo','Cuota','CAPITAL VIGENTE'].filter(n=>col(n)<0);
+  if(missing.length) throw new Error('Faltan columnas: '+missing.join(', '));
+
+  const rentByMonth = {};
+  entries.forEach(e=>{ if(e.costoAlquilar!=null) rentByMonth[e.date.slice(0,7)] = e.costoAlquilar; });
+
+  const out = [];
+  rows.slice(h+1).forEach((r,i)=>{
+    const get = (name)=> col(name)<0 ? null : parseNum(r[col(name)]);
+    const saldoNuevo = get('Saldo nuevo');
+    if(saldoNuevo==null) return; // mes sin datos todavía
+    const date = parseDate(r[col('Fecha de Pago')]);
+    if(!date) throw new Error('Fecha inválida en la fila '+(h+i+2)+'.');
+    const cuota = get('Cuota'), capital = get('CAPITAL VIGENTE'), seguro = get('Seguro');
+    const parts = ['INT GANADO','Int ANTICIPADO','INT RECUP.INCIERTA','Interes vencido'].map(get).filter(v=>v!=null);
+    let interes = null;
+    if(parts.length) interes = +parts.reduce((a,b)=>a+b,0).toFixed(2);
+    else if(get('Intereses')!=null) interes = +(get('Intereses')-(seguro||0)).toFixed(2);
+    let tasa = get('Tasa interes Vigente %');
+    if(tasa!=null && tasa>100) tasa = null; // tasa convertida en fecha por la hoja
+    const prev = out[out.length-1];
+    const month = date.slice(0,7);
+    out.push({
+      date, fechaRaw: date, fechaPago: date, numero: get('Cuotas'),
+      saldoAnterior: prev ? prev.saldoNuevo : +(saldoNuevo+(capital||0)).toFixed(2),
+      saldoNuevo, cuota, capital,
+      interesGanado: get('INT GANADO'), interesAnticipado: get('Int ANTICIPADO'),
+      interesRecuperado: get('INT RECUP.INCIERTA'), interesTotal: interes,
+      primasSeguro: seguro, tasa,
+      costoAlquilar: get('Costo Alquilar') ?? rentByMonth[month] ?? null
+    });
+  });
+  if(!out.length) throw new Error('El archivo no tiene meses con datos.');
+  return out;
+}
+
+function fileToRows(data, isCsv){
+  const wb = XLSX.read(data, isCsv ? {type:'string', raw:true} : {type:'array'});
+  const sheets = wb.SheetNames.map(n=> XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}));
+  return sheets.find(rows=> rows.some(r=> r.some(c=>clean(c)==='saldo nuevo'))) || sheets[0];
+}
+
 document.getElementById('export-btn').addEventListener('click', ()=>{
-  const blob = new Blob([JSON.stringify(entries, null, 2)], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
+  const cols = [['Cuotas','numero'],['Fecha de Pago','date'],['Tasa interes Vigente %','tasa'],['Saldo nuevo','saldoNuevo'],['Cuota','cuota'],['CAPITAL VIGENTE','capital'],['INT GANADO','interesGanado'],['Int ANTICIPADO','interesAnticipado'],['INT RECUP.INCIERTA','interesRecuperado'],['Seguro','primasSeguro'],['Intereses','interesTotal'],['Costo Alquilar','costoAlquilar']];
+  const cell = (e,k)=>{
+    let v = e[k];
+    if(k==='date') v = v.split('-').reverse().join('/');
+    else if(k==='interesTotal' && v!=null) v = +(v+(e.primasSeguro||0)).toFixed(2);
+    if(typeof v === 'number') v = String(v).replace('.',',');
+    return `"${v ?? ''}"`;
+  };
+  const csv = [cols.map(c=>c[0]).join(',')].concat(entries.map(e=>cols.map(c=>cell(e,c[1])).join(','))).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff'+csv], {type:'text/csv;charset=utf-8'}));
   const a = document.createElement('a');
-  a.href = url; a.download = 'mi-hipoteca-datos.json';
+  a.href = url; a.download = 'mi-hipoteca-datos.csv';
   a.click();
   URL.revokeObjectURL(url);
 });
 
-document.getElementById('import-input').addEventListener('change', (ev)=>{
+document.getElementById('import-input').addEventListener('change', async (ev)=>{
   const file = ev.target.files[0];
   if(!file) return;
-  const reader = new FileReader();
-  reader.onload = ()=>{
-    try{
-      const imported = JSON.parse(reader.result);
-      if(Array.isArray(imported)){
-        entries = imported;
-        sortEntries();
-        saveLocal();
-        renderAll();
-        document.getElementById('form-status').textContent = 'Datos importados.';
-      }
-    }catch(e){
-      document.getElementById('form-status').textContent = 'Archivo inválido.';
-    }
-  };
-  reader.readAsText(file);
+  const status = document.getElementById('form-status');
+  try{
+    const isCsv = /\.csv$/i.test(file.name);
+    const data = isCsv ? await file.text() : await file.arrayBuffer();
+    entries = rowsToEntries(fileToRows(data, isCsv));
+    sortEntries();
+    renderAll();
+    status.textContent = `Datos importados: ${entries.length} meses, hasta ${monthLabel(entries[entries.length-1].date)}.`;
+  }catch(e){
+    status.textContent = 'No se pudo importar: '+e.message;
+  }
+  ev.target.value = '';
 });
 
 document.getElementById('rent-override-form').addEventListener('submit', (ev)=>{
@@ -949,7 +915,6 @@ document.getElementById('rent-override-form').addEventListener('submit', (ev)=>{
   const value = parseFloat(document.getElementById('rent-override-value').value);
   if(!year || isNaN(value)) return;
   rentOverrides[year] = value;
-  saveRentOverrides();
   renderRentOverrideList();
   renderAll();
   ev.target.reset();
@@ -976,7 +941,15 @@ function safe(name, fn){
   try{ fn(); }
   catch(e){ console.error('Error rendering '+name, e); }
 }
+function renderEmpty(){
+  [chartTasa, chartCapInt, chartAhorro].forEach(c=> c && c.destroy());
+  ['kpi-grid','rent-kpis','timeline-ruler','rent-ref-tbody','history-tbody'].forEach(id=> document.getElementById(id).innerHTML = '');
+  document.getElementById('rent-note').textContent = 'Importe un archivo CSV o Excel para comenzar.';
+  document.getElementById('kpi-grid').textContent = 'Sin datos. Importe un archivo CSV o Excel (sección Historial).';
+  document.getElementById('quality-flags').textContent = 'Sin datos.';
+}
 function renderAll(){
+  if(!entries.length){ renderEmpty(); return; }
   safe('kpis', renderKPIs);
   safe('ruler', renderRuler);
   safe('charts', renderCharts);
@@ -987,23 +960,11 @@ function renderAll(){
 
 (async function init(){
   try{
-    loadEntries();
-  }catch(e){
-    console.error('loadEntries failed, falling back to seed data', e);
-    entries = SEED_DATA.slice();
-  }
-  try{
-    loadRentOverrides();
-  }catch(e){
-    console.error('loadRentOverrides failed', e);
-    rentOverrides = {};
-  }
-  try{
     await initSupabase();
   }catch(e){
     console.error('initSupabase failed', e);
   }
-  safe('rentOverrideList', renderRentOverrideList);
+  renderRentOverrideList();
   renderAll();
 })();
 </script>
