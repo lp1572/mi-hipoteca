@@ -243,6 +243,42 @@
   .flag.ok{background:var(--teal-soft);border-left-color:var(--teal);}
   .flag.ok .dot{background:var(--teal);}
 
+  .rent-summary-table{
+    width:100%;border-collapse:separate;border-spacing:0;
+    background:var(--surface);border:1px solid var(--rule-strong);
+    border-radius:14px;overflow:hidden;
+    box-shadow:0 1px 2px rgba(60,45,10,0.04), 0 6px 16px -10px rgba(60,45,10,0.18);
+  }
+  .rent-summary-table th{
+    background:transparent;color:var(--ink-soft);
+    font-family:var(--font-mono);font-size:10.5px;font-weight:600;
+    letter-spacing:.12em;text-transform:uppercase;
+    padding:14px 18px;border-bottom:1px solid var(--rule);
+    text-align:left;
+  }
+  .rent-summary-table th.num{text-align:right;}
+  .rent-summary-table td{
+    padding:16px 18px;border-bottom:1px solid var(--rule);
+    font-family:var(--font-body);font-size:14px;color:var(--ink);
+    background:transparent;white-space:normal;text-align:left;
+  }
+  .rent-summary-table td.concept{font-weight:600;font-size:15px;}
+  .rent-summary-table td.amount{
+    font-family:var(--font-mono);font-size:17px;font-weight:600;
+    text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;
+  }
+  .rent-summary-table td.desc{color:var(--ink-soft);font-size:13px;}
+  .rent-summary-table tr:last-child td{border-bottom:none;}
+  .rent-summary-table tr.total-row td{
+    background:var(--gold-soft);font-weight:600;
+  }
+  .rent-summary-table tr.total-row td.desc{color:var(--ink);font-weight:600;}
+  .rent-summary-table .teal{color:var(--teal);}
+  .rent-summary-table .brick{color:var(--brick);}
+  .rent-footer-meta{
+    margin-top:10px;font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);
+  }
+
   .config-note{
     font-size:12px;color:var(--ink-soft);
     background:var(--gold-soft);border-radius:8px;padding:10px 12px;margin-top:14px;
@@ -322,7 +358,19 @@
   <section id="alquiler">
     <h2>Alquiler vs compra</h2>
     <p class="lede">Comparación de costo real: alquiler evitado contra el interés efectivamente pagado. El capital abonado no se cuenta como costo — se muestra aparte como patrimonio construido.</p>
-    <div class="grid" id="rent-kpis" style="margin-bottom:14px;"></div>
+    <div id="rent-summary-wrap" style="margin-bottom:14px;">
+      <table class="rent-summary-table" id="rent-summary-table">
+        <thead>
+          <tr>
+            <th>Concepto</th>
+            <th class="num">Monto acumulado</th>
+            <th>Descripción / impacto</th>
+          </tr>
+        </thead>
+        <tbody id="rent-summary-tbody"></tbody>
+      </table>
+      <div class="rent-footer-meta" id="rent-summary-meta"></div>
+    </div>
     <div class="card">
       <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> es solo el efectivo (interés pagado vs. alquiler evitado). La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido — esa es su posición real. Por encima de la línea gris = mejor que alquilar; por debajo = peor.</div>
       <div class="chart-box tall"><canvas id="chartAhorro" role="img" aria-label="Ahorro acumulado de comprar versus alquilar"></canvas></div>
@@ -648,22 +696,45 @@ function renderRentKpisOnly(){
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const lastKnownRent = [...rentSeries].reverse().find(v=>v!=null);
   const totalRentAvoided = rentSeries.reduce((s,v)=> s + (v||0), 0);
-  const rentKpis = document.getElementById('rent-kpis');
+  const totalInt = entries.reduce((s,e)=> s + (totalInterest(e)||0), 0);
   const cashSavings = savingsSeries[savingsSeries.length-1];
   const breakEvenIdx = savingsSeries.findIndex(v=>v>0);
   const first = entries[0], last = entries[entries.length-1];
   const equity = first.saldoAnterior - last.saldoNuevo;
   const netPosition = cashSavings + equity;
-  rentKpis.innerHTML = `
-    <div class="kpi"><div class="label">Total ahorrado por no alquilar</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">suma del alquiler evitado, bruto</div></div>
-    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado para la comparación</div></div>
-    <div class="kpi"><div class="label">Ahorro en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">interés pagado vs. alquiler evitado</div></div>
-    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado, no es un costo</div></div>
-    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">efectivo + patrimonio</div></div>
-    <div class="kpi"><div class="label">Punto de equilibrio (caja)</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div></div>
-  `;
+  const breakEvenLabel = breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no';
+
+  const tbody = document.getElementById('rent-summary-tbody');
+  if(tbody){
+    tbody.innerHTML = `
+      <tr>
+        <td class="concept">Total ahorrado por no alquilar</td>
+        <td class="amount teal">${crc(totalRentAvoided)}</td>
+        <td class="desc">Suma del alquiler evitado (bruto)</td>
+      </tr>
+      <tr>
+        <td class="concept">Interés total pagado</td>
+        <td class="amount brick">${crc(totalInt)}</td>
+        <td class="desc">Costo real de financiamiento</td>
+      </tr>
+      <tr>
+        <td class="concept">Patrimonio construido</td>
+        <td class="amount teal">${crc(equity)}</td>
+        <td class="desc">Capital abonado, no es un costo</td>
+      </tr>
+      <tr class="total-row">
+        <td class="concept">Posición total vs. alquilar</td>
+        <td class="amount ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</td>
+        <td class="desc">Ahorro en efectivo + patrimonio · Equilibrio caja: ${breakEvenLabel}</td>
+      </tr>
+    `;
+  }
+  const meta = document.getElementById('rent-summary-meta');
+  if(meta){
+    meta.textContent = `Alquiler mensual de referencia: ${crc(lastKnownRent)} · Datos históricos acumulados desde ${monthLabel(first.date)}`;
+  }
   document.getElementById('rent-note').textContent =
-    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"ahorro en efectivo\" resta el interés pagado de esa cifra; \"posición total\" además suma el patrimonio construido.";
+    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"Posición total vs. alquilar\" suma el ahorro en efectivo (interés pagado vs. alquiler evitado) más el patrimonio construido.";
 }
 
 let chartTasa, chartCapInt, chartAhorro;
