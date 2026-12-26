@@ -251,6 +251,41 @@
   }
   .config-note code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:4px;}
 
+
+  .summary-table-card{padding:0;overflow:hidden;}
+  table.summary-table{width:100%;border-collapse:collapse;font-size:13px;min-width:0;}
+  table.summary-table th{
+    text-align:left;background:rgba(169,118,31,0.08);
+    font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;
+    color:var(--ink-soft);padding:11px 16px;border-bottom:1px solid var(--rule);
+  }
+  table.summary-table th.num{text-align:right;}
+  table.summary-table td{
+    padding:14px 16px;border-bottom:1px solid var(--rule);
+    vertical-align:middle;white-space:normal;
+  }
+  table.summary-table td.concept{font-weight:600;font-family:var(--font-body);color:var(--ink);text-align:left;}
+  table.summary-table td.amount{
+    text-align:right;font-family:var(--font-mono);font-size:16px;font-weight:600;
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  table.summary-table td.amount.teal{color:var(--teal);}
+  table.summary-table td.amount.brick{color:var(--brick);}
+  table.summary-table td.desc{
+    text-align:left;font-family:var(--font-body);font-size:12.5px;color:var(--ink-soft);
+  }
+  table.summary-table tr.summary-footer td{
+    background:var(--gold-soft);
+    border-top:1.5px solid var(--rule-strong);
+    border-bottom:none;
+    font-weight:600;
+  }
+  table.summary-table tr.summary-footer td.amount{font-size:17px;}
+  .summary-caption{
+    font-size:12px;color:var(--ink-soft);margin-top:8px;
+    font-family:var(--font-mono);
+  }
+
   footer{
     border-top:1px solid var(--rule);padding:22px 0;font-size:11.5px;color:var(--ink-faint);
     text-align:center;font-family:var(--font-mono);letter-spacing:.02em;
@@ -315,7 +350,7 @@
 
   <section id="capital-interes">
     <h2>Capital vs interés</h2>
-    <p class="lede">Cómo se distribuye cada cuota entre abono a capital e interés pagado.</p>
+    <p class="lede">Cómo se distribuye cada trimestre entre abono a capital e interés pagado (agrupado por T1–T4).</p>
     <div class="card"><div class="chart-box tall"><canvas id="chartCapInt" role="img" aria-label="Capital versus interés pagado por mes"></canvas></div></div>
 
   </section>
@@ -323,11 +358,19 @@
   <section id="alquiler">
     <h2>Alquiler vs compra</h2>
     <p class="lede">Comparación de costo real: alquiler evitado contra el interés efectivamente pagado. El capital abonado no se cuenta como costo — se muestra aparte como patrimonio construido.</p>
-    <div class="grid" id="rent-kpis" style="margin-bottom:14px;"></div>
-    <div class="card">
-      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:4px;">La línea <strong style="color:#96402B;">punteada café</strong> es solo el efectivo (interés pagado vs. alquiler evitado). La línea <strong style="color:#1F5F52;">sólida verde</strong> le suma el patrimonio construido — esa es su posición real. Por encima de la línea gris = mejor que alquilar; por debajo = peor.</div>
-      <div class="chart-box tall"><canvas id="chartAhorro" role="img" aria-label="Ahorro acumulado de comprar versus alquilar"></canvas></div>
+    <div class="card summary-table-card" style="margin-bottom:8px;">
+      <table class="summary-table" id="rent-summary-table">
+        <thead>
+          <tr>
+            <th>Concepto</th>
+            <th class="num">Monto acumulado</th>
+            <th>Descripción / impacto</th>
+          </tr>
+        </thead>
+        <tbody id="rent-summary-tbody"></tbody>
+      </table>
     </div>
+    <div class="summary-caption" id="rent-summary-caption"></div>
     <div class="config-note" id="rent-note"></div>
 
     <div class="card" style="margin-top:14px;">
@@ -649,28 +692,52 @@ function renderRentKpisOnly(){
   const { rentSeries, savingsSeries } = computeSavingsSeries();
   const lastKnownRent = [...rentSeries].reverse().find(v=>v!=null);
   const totalRentAvoided = rentSeries.reduce((s,v)=> s + (v||0), 0);
-  const rentKpis = document.getElementById('rent-kpis');
+  const totalInterestPaid = entries.reduce((s,e)=> s + (totalInterest(e)||0), 0);
+  const tbody = document.getElementById('rent-summary-tbody');
   const cashSavings = savingsSeries[savingsSeries.length-1];
   const breakEvenIdx = savingsSeries.findIndex(v=>v>0);
   const first = entries[0], last = entries[entries.length-1];
   const equity = first.saldoAnterior - last.saldoNuevo;
   const netPosition = cashSavings + equity;
-  rentKpis.innerHTML = `
-    <div class="kpi"><div class="label">Total ahorrado por no alquilar</div><div class="value teal">${crc(totalRentAvoided)}</div><div class="foot">suma del alquiler evitado, bruto</div></div>
-    <div class="kpi"><div class="label">Alquiler mensual de referencia</div><div class="value">${crc(lastKnownRent)}</div><div class="foot">valor usado para la comparación</div></div>
-    <div class="kpi"><div class="label">Ahorro en efectivo</div><div class="value ${cashSavings>=0?'teal':'brick'}">${crc(cashSavings)}</div><div class="foot">interés pagado vs. alquiler evitado</div></div>
-    <div class="kpi"><div class="label">Patrimonio construido</div><div class="value teal">${crc(equity)}</div><div class="foot">capital abonado, no es un costo</div></div>
-    <div class="kpi"><div class="label">Posición total vs. alquilar</div><div class="value ${netPosition>=0?'teal':'brick'}">${crc(netPosition)}</div><div class="foot">efectivo + patrimonio</div></div>
-    <div class="kpi"><div class="label">Punto de equilibrio (caja)</div><div class="value">${breakEvenIdx>=0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no'}</div></div>
+  const netSign = netPosition >= 0 ? '+' : '';
+  const breakEvenLabel = breakEvenIdx >= 0 ? monthLabel(entries[breakEvenIdx].date) : 'aún no';
+
+  tbody.innerHTML = `
+    <tr>
+      <td class="concept">Total ahorrado por no alquilar</td>
+      <td class="amount teal">${crc(totalRentAvoided)}</td>
+      <td class="desc">Suma del alquiler evitado (bruto)</td>
+    </tr>
+    <tr>
+      <td class="concept">Interés total pagado</td>
+      <td class="amount brick">${crc(totalInterestPaid)}</td>
+      <td class="desc">Costo real de financiamiento</td>
+    </tr>
+    <tr>
+      <td class="concept">Patrimonio construido</td>
+      <td class="amount teal">${crc(equity)}</td>
+      <td class="desc">Capital abonado, no es un costo</td>
+    </tr>
+    <tr class="summary-footer">
+      <td class="concept">Posición total vs. alquilar</td>
+      <td class="amount ${netPosition>=0?'teal':'brick'}">${netSign}${crc(netPosition)}</td>
+      <td class="desc">Ahorro en efectivo + patrimonio · Equilibrio caja: ${breakEvenLabel}</td>
+    </tr>
   `;
+
+  const captionEl = document.getElementById('rent-summary-caption');
+  if(captionEl){
+    captionEl.textContent = `Alquiler mensual de referencia: ${crc(lastKnownRent)} · Datos históricos acumulados desde ${monthLabel(first.date)}`;
+  }
+
   document.getElementById('rent-note').textContent =
-    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"ahorro en efectivo\" resta el interés pagado de esa cifra; \"posición total\" además suma el patrimonio construido.";
+    "El costo de alquiler no está registrado a partir de 2025 en los datos originales — se mantiene el último valor conocido (" + crc(lastKnownRent) + ") hasta que se actualice. \"Total ahorrado por no alquilar\" es la suma bruta del alquiler evitado; \"Interés total pagado\" es el costo acumulado del préstamo; \"Patrimonio construido\" es el capital abonado; \"Posición total vs. alquilar\" suma el ahorro en efectivo más el patrimonio.";
 }
 
-let chartTasa, chartCapInt, chartAhorro;
+let chartTasa, chartCapInt;
 function renderCharts(){
   if(typeof Chart === 'undefined'){
-    ['chartTasa','chartCapInt','chartAhorro'].forEach(id=>{
+    ['chartTasa','chartCapInt'].forEach(id=>{
       const el = document.getElementById(id);
       if(el) el.parentElement.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);padding:20px 0;">No se pudo cargar la librería de gráficos en esta vista previa. Abra el archivo directamente en un navegador para ver los gráficos.</div>';
     });
@@ -698,54 +765,36 @@ function renderCharts(){
     }
   });
 
+  // Aggregate Capital vs Interés by calendar quarter (Q1-Q4)
+  const qMap = new Map();
+  entries.forEach(e=>{
+    if(!e.date) return;
+    const [y, m] = e.date.split('-');
+    const q = Math.floor((parseInt(m, 10) - 1) / 3) + 1;
+    const key = `${y}-Q${q}`;
+    if(!qMap.has(key)){
+      qMap.set(key, { label: `T${q} ${y.slice(2)}`, capital: 0, interes: 0 });
+    }
+    const bucket = qMap.get(key);
+    bucket.capital += (e.capital || 0);
+    bucket.interes += (totalInterest(e) || 0);
+  });
+  const qBuckets = Array.from(qMap.values());
+
   if(chartCapInt) chartCapInt.destroy();
   chartCapInt = new Chart(document.getElementById('chartCapInt'), {
     type:'bar',
-    data:{ labels, datasets:[
-      { label:'Capital', data: entries.map(e=>e.capital), backgroundColor:'#1F5F52', stack:'s' },
-      { label:'Interés', data: entries.map(e=>totalInterest(e)), backgroundColor:'#96402B', stack:'s' }
-    ]},
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}}}},
-      scales:{
-        y:{ ticks:{ callback:v=>'₡'+(v/1000).toFixed(0)+'k' }, grid:{color:'#e1ded2'} },
-        x:{ stacked:true, grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} },
-      }
-    }
-  });
-
-  const { rentSeries, savingsSeries } = computeSavingsSeries();
-  const originalBalance = entries[0].saldoAnterior;
-  const netPositionSeries = entries.map((e,i)=> +(savingsSeries[i] + (originalBalance - e.saldoNuevo)).toFixed(2));
-  const zeroLine = entries.map(()=>0);
-  if(chartAhorro) chartAhorro.destroy();
-  chartAhorro = new Chart(document.getElementById('chartAhorro'), {
-    type:'line',
-    data:{ labels, datasets:[
-      {
-        label:'Línea de referencia (₡0)',
-        data: zeroLine,
-        borderColor:'#B5AC8F', borderWidth:1, borderDash:[3,3],
-        pointRadius:0, fill:false, order:3
-      },
-      {
-        label:'Ahorro en efectivo (sin contar patrimonio)',
-        data: savingsSeries,
-        borderColor:'#96402B', backgroundColor:'rgba(150,64,43,0.06)',
-        tension:0.1, pointRadius:0, borderWidth:2, borderDash:[6,3], fill:false, order:2
-      },
-      {
-        label:'Posición total (efectivo + patrimonio)',
-        data: netPositionSeries,
-        borderColor:'#1F5F52', backgroundColor:'rgba(31,95,82,0.12)',
-        tension:0.1, pointRadius:0, borderWidth:2.5, fill:true, order:1
-      }
-    ]},
+    data:{
+      labels: qBuckets.map(b=>b.label),
+      datasets:[
+        { label:'Capital', data: qBuckets.map(b=>+b.capital.toFixed(2)), backgroundColor:'#1F5F52', stack:'s' },
+        { label:'Interés', data: qBuckets.map(b=>+b.interes.toFixed(2)), backgroundColor:'#96402B', stack:'s' }
+      ]
+    },
     options:{
       responsive:true, maintainAspectRatio:false,
       plugins:{
-        legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}, filter:(item)=> item.text !== 'Línea de referencia (₡0)'}},
+        legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}}},
         tooltip:{
           callbacks:{
             label:(ctx)=> ctx.dataset.label + ': ' + crc(ctx.parsed.y)
@@ -754,7 +803,7 @@ function renderCharts(){
       },
       scales:{
         y:{ ticks:{ callback:v=>'₡'+(v/1e6).toFixed(1)+'M' }, grid:{color:'#e1ded2'} },
-        x:{ grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} }
+        x:{ stacked:true, grid:{display:false}, ticks:{maxRotation:0, autoSkip:false} },
       }
     }
   });
