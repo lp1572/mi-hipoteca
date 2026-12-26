@@ -270,7 +270,7 @@
   <div class="wrap">
     <div class="title-row">
       <div class="title-block">
-        <span class="eyebrow">Préstamo hipotecario · Tasa variable · VERSIÓN 5</span>
+        <span class="eyebrow">Préstamo hipotecario · Tasa variable · VERSIÓN 7</span>
         <h1>La Hipoteca de Luis Pablo</h1>
       </div>
       <span id="sync-badge-wrap"></span>
@@ -315,15 +315,21 @@
 
   <section id="capital-interes">
     <h2>Capital vs interés</h2>
-    <p class="lede">Cómo se distribuye cada cuota entre abono a capital e interés pagado.</p>
-    <div class="card"><div class="chart-box tall"><canvas id="chartCapInt" role="img" aria-label="Capital versus interés pagado por mes"></canvas></div></div>
+    <p class="lede">Qué porcentaje de lo pagado en cada trimestre fue a capital y qué porcentaje a interés (sin seguro).</p>
+    <div class="card"><div class="chart-box tall"><canvas id="chartCapInt" role="img" aria-label="Porcentaje de capital e interés por trimestre"></canvas></div></div>
 
+    <div class="table-scroll" style="margin-top:14px;max-height:360px;overflow:auto;">
+      <table style="min-width:520px;">
+        <thead><tr><th>Trimestre</th><th>Capital</th><th>Interés</th><th>% capital</th><th>% interés</th></tr></thead>
+        <tbody id="quarter-tbody"></tbody>
+      </table>
+    </div>
   </section>
 
   <section id="alquiler">
     <h2>Alquiler vs compra</h2>
-    <p class="lede">Comparación de costo real: alquiler evitado contra el interés efectivamente pagado. El capital abonado no se cuenta como costo — se muestra aparte como patrimonio construido.</p>
-    <div class="grid" id="rent-kpis" style="margin-bottom:14px;"></div>
+    <p class="lede">Alquiler que habría pagado, menos el interés y el seguro pagados. El capital abonado no es un costo: se muestra aparte y no se suma.</p>
+    <div class="table-scroll" id="rent-summary" style="margin-bottom:14px;"></div>
 
     <div class="card" style="margin-top:14px;">
       <div style="font-size:13px;font-weight:500;margin-bottom:2px;">Alquiler de referencia por año</div>
@@ -542,27 +548,47 @@ function renderRent(){
   const missing = Object.keys(count).filter(y=> rentOverrides[y]==null);
   document.getElementById('rent-missing').textContent = missing.length ? 'Falta el alquiler de: '+missing.join(', ') : '';
 
-  const box = document.getElementById('rent-kpis');
+  const box = document.getElementById('rent-summary');
+  box.style.display = months.length ? '' : 'none';
   if(!months.length){ box.innerHTML = ''; return; }
-  const interestByMonth = {};
-  entries.forEach(e=> interestByMonth[ym(e.date)] = (interestByMonth[ym(e.date)]||0) + (totalInterest(e)||0));
-  let rentTotal = 0, cash = 0, breakEven = null;
-  months.forEach(x=>{
-    const rent = rentOverrides[x.year]||0;
-    rentTotal += rent;
-    cash += rent - (interestByMonth[x.m]||0);
-    if(breakEven===null && cash>0) breakEven = x.m;
-  });
+  const rentTotal = months.reduce((s,x)=> s + (rentOverrides[x.year]||0), 0);
+  const interest = entries.reduce((s,e)=> s + (totalInterest(e)||0), 0);
+  const insurance = entries.reduce((s,e)=> s + (e.primasSeguro||0), 0);
   const equity = entries[0].saldoAnterior - entries[entries.length-1].saldoNuevo;
-  const kpi = (label, value, color, foot)=> `<div class="kpi"><div class="label">${label}</div><div class="value ${color}">${value}</div><div class="foot">${foot}</div></div>`;
-  const sign = (n)=> n>=0 ? 'teal' : 'brick';
+  const saved = rentTotal - interest - insurance;
   const ready = !missing.length;
-  box.innerHTML =
-    kpi('Total ahorrado por no alquilar', crc(rentTotal), 'teal', ready?'suma de todos los años':'incompleto') +
-    kpi('Ahorro en efectivo', ready?crc(cash):'—', ready?sign(cash):'', 'alquiler evitado menos interés') +
-    kpi('Patrimonio construido', crc(equity), 'teal', 'capital abonado') +
-    kpi('Posición total vs. alquilar', ready?crc(cash+equity):'—', ready?sign(cash+equity):'', 'efectivo + patrimonio') +
-    kpi('Punto de equilibrio (caja)', !ready?'—':breakEven===null?'aún no':monthLabel(`${Math.floor(breakEven/12)}-${String(breakEven%12+1).padStart(2,'0')}`), '', '');
+  const row = (label, value, style='')=> `<tr style="${style}"><td>${label}</td><td>${value}</td></tr>`;
+  box.innerHTML = `<table style="min-width:0;"><thead><tr><th>Concepto</th><th>Monto</th></tr></thead><tbody>` +
+    row('Alquiler que habría pagado', ready?crc(rentTotal):'—') +
+    row('Menos: interés', '− '+crc(interest)) +
+    row('Menos: seguro', '− '+crc(insurance)) +
+    row('Total que me ahorré', ready?crc(saved):'—', `font-weight:700;font-size:15px;color:var(--${!ready?'ink':saved>=0?'teal':'brick'});`) +
+    row('De lo que pagué, ya es mío (patrimonio)', crc(equity), 'font-style:italic;color:var(--ink-soft);') +
+    `</tbody></table>`;
+}
+
+/* ============ TRIMESTRES (solo Capital vs interés) ============ */
+function quarterlyData(){
+  if(!entries.length) return [];
+  const qi = (d)=> (+d.slice(0,4))*4 + Math.floor((+d.slice(5,7)-1)/3);
+  const from = qi(entries[0].date), to = qi(entries[entries.length-1].date);
+  const list = Array.from({length:to-from+1}, (_,i)=>({ label:`Q${(from+i)%4+1} ${Math.floor((from+i)/4)}`, capital:0, interest:0 }));
+  entries.forEach(e=>{
+    const q = list[qi(e.date)-from];
+    q.capital += e.capital||0;
+    q.interest += totalInterest(e)||0;
+  });
+  return list.map(q=>{
+    const total = q.capital + q.interest;
+    const pc = total ? +(100*q.capital/total).toFixed(1) : null;
+    return { ...q, pc, pi: total ? +(100-pc).toFixed(1) : null };
+  });
+}
+function renderQuarterTable(){
+  const show = (q,v)=> q.pc==null ? '—' : v;
+  document.getElementById('quarter-tbody').innerHTML = quarterlyData().map(q=>
+    `<tr><td>${q.label}</td><td>${show(q,crc(q.capital))}</td><td>${show(q,crc(q.interest))}</td><td>${show(q,q.pc+'%')}</td><td>${show(q,q.pi+'%')}</td></tr>`
+  ).join('');
 }
 
 let chartTasa, chartCapInt;
@@ -597,23 +623,26 @@ function renderCharts(){
   });
 
   if(chartCapInt) chartCapInt.destroy();
+  const quarters = quarterlyData();
   chartCapInt = new Chart(document.getElementById('chartCapInt'), {
     type:'bar',
-    data:{ labels, datasets:[
-      { label:'Capital', data: entries.map(e=>e.capital), backgroundColor:'#1F5F52', stack:'s' },
-      { label:'Interés', data: entries.map(e=>totalInterest(e)), backgroundColor:'#96402B', stack:'s' }
+    data:{ labels: quarters.map(q=>q.label), datasets:[
+      { label:'Capital', data: quarters.map(q=>q.pc), backgroundColor:'#1F5F52', stack:'s' },
+      { label:'Interés', data: quarters.map(q=>q.pi), backgroundColor:'#96402B', stack:'s' }
     ]},
     options:{
       responsive:true, maintainAspectRatio:false,
-      plugins:{legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}}}},
+      plugins:{
+        legend:{display:true, position:'top', labels:{boxWidth:10, font:{size:11}}},
+        tooltip:{callbacks:{label:(ctx)=> ctx.dataset.label+': '+ctx.parsed.y+'%'}}
+      },
       scales:{
-        y:{ ticks:{ callback:v=>'₡'+(v/1000).toFixed(0)+'k' }, grid:{color:'#e1ded2'} },
-        x:{ stacked:true, grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} },
+        y:{ stacked:true, min:0, max:100, ticks:{ callback:v=>v+'%' }, grid:{color:'#e1ded2'} },
+        x:{ stacked:true, grid:{display:false}, ticks:{maxRotation:45, autoSkip:true} }
       }
     }
   });
 
-  
 }
 
 /* ============ HISTORY TABLE ============ */
@@ -819,6 +848,7 @@ function safe(name, fn){
   catch(e){ console.error('Error rendering '+name, e); }
 }
 function renderEmpty(){
+  renderQuarterTable();
   renderRent();
   [chartTasa, chartCapInt].forEach(c=> c && c.destroy());
   ['kpi-grid','timeline-ruler','history-tbody'].forEach(id=> document.getElementById(id).innerHTML = '');
@@ -831,6 +861,7 @@ function renderAll(){
   safe('ruler', renderRuler);
   safe('charts', renderCharts);
   safe('rent', renderRent);
+  safe('quarters', renderQuarterTable);
   safe('table', renderTable);
   safe('quality', renderQuality);
 }
