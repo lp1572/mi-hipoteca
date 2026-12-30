@@ -270,7 +270,7 @@
   <div class="wrap">
     <div class="title-row">
       <div class="title-block">
-        <span class="eyebrow">Préstamo hipotecario · Tasa variable · VERSIÓN 7</span>
+        <span class="eyebrow">Préstamo hipotecario · Tasa variable · VERSIÓN 8</span>
         <h1>La Hipoteca de Luis Pablo</h1>
       </div>
       <span id="sync-badge-wrap"></span>
@@ -756,10 +756,18 @@ function rowsToEntries(rows){
   const rentByMonth = {};
   entries.forEach(e=>{ if(e.costoAlquilar!=null) rentByMonth[e.date.slice(0,7)] = e.costoAlquilar; });
 
+  const cRent = col('Costo Alquilar')>=0 ? col('Costo Alquilar') : col('Alquiler');
+  const rentRows = []; // incluye los meses sin pago (p. ej. pandemia)
+
   const out = [];
   rows.slice(h+1).forEach((r,i)=>{
     const get = (name)=> col(name)<0 ? null : parseNum(r[col(name)]);
     const saldoNuevo = get('Saldo nuevo');
+    const alquiler = cRent<0 ? null : parseNum(r[cRent]);
+    if(alquiler!=null){
+      const d = parseDate(r[col('Fecha de Pago')]);
+      if(d) rentRows.push({ date:d, alquiler });
+    }
     if(saldoNuevo==null) return; // mes sin datos todavía
     const date = parseDate(r[col('Fecha de Pago')]);
     if(!date) throw new Error('Fecha inválida en la fila '+(h+i+2)+'.');
@@ -779,10 +787,21 @@ function rowsToEntries(rows){
       interesGanado: get('INT GANADO'), interesAnticipado: get('Int ANTICIPADO'),
       interesRecuperado: get('INT RECUP.INCIERTA'), interesTotal: interes,
       primasSeguro: seguro, tasa,
-      costoAlquilar: get('Costo Alquilar') ?? rentByMonth[month] ?? null
+      costoAlquilar: alquiler ?? rentByMonth[month] ?? null
     });
   });
   if(!out.length) throw new Error('El archivo no tiene meses con datos.');
+
+  /* alquiler mensual por año: promedio de los meses entre el primer y el último pago */
+  const months = out.map(e=>e.date.slice(0,7)).sort();
+  const byYear = {};
+  rentRows.forEach(x=>{
+    const m = x.date.slice(0,7);
+    if(m < months[0] || m > months[months.length-1]) return;
+    (byYear[m.slice(0,4)] ||= []).push(x.alquiler);
+  });
+  out.rentByYear = {};
+  Object.entries(byYear).forEach(([y,v])=> out.rentByYear[y] = Math.round(v.reduce((a,b)=>a+b,0)/v.length));
   return out;
 }
 
@@ -816,7 +835,13 @@ document.getElementById('import-input').addEventListener('change', async (ev)=>{
   try{
     const isCsv = /\.csv$/i.test(file.name);
     const data = isCsv ? await file.text() : await file.arrayBuffer();
-    entries = rowsToEntries(fileToRows(data, isCsv));
+    const imported = rowsToEntries(fileToRows(data, isCsv));
+    entries = imported;
+    Object.entries(imported.rentByYear).forEach(([year, rent])=>{
+      rentOverrides[year] = rent;
+      const input = document.querySelector(`#rent-year-tbody input[data-year="${year}"]`);
+      if(input) input.value = rent;
+    });
     sortEntries();
     renderAll();
     status.textContent = `Datos importados: ${entries.length} meses, hasta ${monthLabel(entries[entries.length-1].date)}.`;
